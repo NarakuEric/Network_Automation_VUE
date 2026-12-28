@@ -2,7 +2,7 @@
  * 应用内更新中心：在线 GitHub Release 与本地离线包双通道，
  * Ed25519 验签清单 + SHA-256 校验安装包 + 更新前备份数据，便携版支持回滚。
  */
-const { app, dialog } = require('electron');
+const { app, dialog, net: electronNet } = require('electron');
 const { spawn } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
@@ -45,14 +45,27 @@ function cmpVersion(a, b) {
   return (x[0] - y[0]) || (x[1] - y[1]) || (x[2] - y[2]);
 }
 
-function httpJson(url, redirects = 0) {
+const FETCH_HEADERS = { 'User-Agent': 'network-automation-updater', Accept: 'application/vnd.github+json' };
+
+/** 优先用 Electron net.fetch（跟随系统代理 / WPAD / PAC），否则回退 Node https */
+async function httpJson(url, redirects = 0) {
+  if (redirects > 5) throw new Error('重定向次数过多');
+  if (electronNet?.fetch) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const res = await electronNet.fetch(url, { headers: FETCH_HEADERS, signal: ctl.signal });
+      const body = await res.text();
+      if (!res.ok) throw new Error(`HTTP ${res.status}：${body.slice(0, 160)}`);
+      try { return JSON.parse(body); } catch { throw new Error('响应不是合法 JSON'); }
+    } finally { clearTimeout(timer); }
+  }
   return new Promise((resolve, reject) => {
-    if (redirects > 5) return reject(new Error('重定向次数过多'));
     const mod = url.startsWith('https:') ? https : http;
-    const req = mod.get(url, { headers: { 'User-Agent': 'network-automation-updater', Accept: 'application/vnd.github+json' } }, (res) => {
+    const req = mod.get(url, { headers: FETCH_HEADERS }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        return httpJson(res.headers.location, redirects + 1).then(resolve, reject);
+        return httpJson(new URL(res.headers.location, url).toString(), redirects + 1).then(resolve, reject);
       }
       let body = '';
       res.on('data', (c) => { body += c; });
@@ -144,15 +157,46 @@ async function pickOfflineManifest() {
   return checkOffline(r.filePaths[0]);
 }
 
-function downloadFile(url, dest, onProgress) {
+async function downloadFile(url, dest, onProgress, redirects = 0) {
+  if (redirects > 5) throw new Error('下载重定向次数过多');
+  if (electronNet?.fetch) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 180000);
+    try {
+      const res = await electronNet.fetch(url, { headers: FETCH_HEADERS, signal: ctl.signal });
+      if (!res.ok) throw new Error(`下载失败 HTTP ${res.status}`);
+      const total = Number(res.headers.get('content-length') || 0);
+      let done = 0;
+      const out = fs.createWriteStream(dest);
+      const reader = res.body?.getReader?.();
+      if (reader) {
+        while (true) {
+          const { done: end, value } = await reader.read();
+          if (end) break;
+          const buf = Buffer.from(value);
+          done += buf.length;
+          onProgress?.(total ? Math.round(done / total * 100) : 0);
+          if (!out.write(buf)) await new Promise((r) => out.once('drain', r));
+        }
+      } else {
+        out.write(Buffer.from(await res.arrayBuffer()));
+        onProgress?.(100);
+      }
+      await new Promise((resolve, reject) => {
+        out.end(() => resolve(dest));
+        out.on('error', reject);
+      });
+      return dest;
+    } finally { clearTimeout(timer); }
+  }
   return new Promise((resolve, reject) => {
-    const attempt = (u, redirects = 0) => {
-      if (redirects > 5) return reject(new Error('下载重定向次数过多'));
+    const attempt = (u, n = 0) => {
+      if (n > 5) return reject(new Error('下载重定向次数过多'));
       const mod = u.startsWith('https:') ? https : http;
-      const req = mod.get(u, { headers: { 'User-Agent': 'network-automation-updater' } }, (res) => {
+      const req = mod.get(u, { headers: FETCH_HEADERS }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          return attempt(res.headers.location, redirects + 1);
+          return attempt(new URL(res.headers.location, u).toString(), n + 1);
         }
         if (res.statusCode !== 200) {
           res.resume();

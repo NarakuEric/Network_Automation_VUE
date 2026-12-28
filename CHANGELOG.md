@@ -4,7 +4,7 @@
 
 每次发版产出安装版与免安装便携版两个 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含双包 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与本地离线包两种升级通道，升级前自动备份数据库，便携版可回滚。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
-## [1.3.1] — 2026-12-29 命名对齐、图标焕新与代码体检
+## [1.3.3] — 2026-12-29 命名对齐、图标焕新与代码体检
 
 **变更**
 - exe 命名对齐 EVE-NG Lab Exam：`Network Automation <版本>.exe`（免安装便携版）与 `Network Automation Setup <版本>.exe`（安装版）。
@@ -17,6 +17,7 @@
 - OID 字典「通用」筛选与「全部厂商」冲突；SNMP v3 补齐认证/加密协议与加密密码输入框。
 - 网络连通性测试输出改为可读文本；「批量配置」更名为「批量采集」，与实际 show 命令采集行为一致。
 - 侧边栏服务状态灯改为根据 `/api/health/` 实时检测；Web SSH 终端标题与连接地址统一使用 `ip` 字段。
+- 在线更新检测改用 Electron `net.fetch`，跟随系统代理；兼容 GitHub Release 自动将文件名空格转成点号的资产命名。
 
 ## [1.3.0] — 2026-12-29 模块精简与自动更新
 
