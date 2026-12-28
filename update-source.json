@@ -1,0 +1,12 @@
+{
+  "githubRepo": "NarakuEric/Network_Automation_VUE",
+  "githubApi": "https://api.github.com",
+  "releaseTagPrefix": "v",
+  "officialUrl": "https://github.com/NarakuEric/Network_Automation_VUE",
+  "rawBranch": "main",
+  "manifestPath": "updates/latest.json",
+  "rawBase": "https://raw.githubusercontent.com",
+  "publicKeyFile": "signing/public-key.json",
+  "keyId": "caigou-2026-12",
+  "publicKey": "MCowBQYDK2VwAyEAet/HZ+Y4ZKQwJw1ma23IRY02E8HJeWFfSUM9z4bS/vs="
+}

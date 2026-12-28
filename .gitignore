@@ -1,0 +1,29 @@
+# 依赖与本地环境
+node_modules/
+backend/.venv/
+venv/
+.idea/
+.vscode/
+*.log
+
+# 打包产物与构建缓存（安装包只发布到 GitHub Release）
+release/
+frontend/dist/
+dist/
+.web-pack-stage*/
+
+# 运行时数据：可能含设备地址、账号密码等真实信息，禁止提交
+backend/db.sqlite3
+backend/db.sqlite3-journal
+backend/media/
+*.sqlite3
+
+# 签名私钥与 GitHub 令牌绝不进仓库（默认存放在用户目录 ~/network-automation-vue-signing/）
+*.key
+private-key.json
+github-token.txt
+signing/private*
+
+# Python 缓存
+__pycache__/
+*.py[cod]

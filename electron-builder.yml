@@ -1,0 +1,40 @@
+appId: com.network.automation.vue
+productName: Network Automation
+directories:
+  output: release
+asar: true
+icon: build/icon.ico
+files:
+  - electron/**/*
+  - scripts/sign-manifest.cjs
+  - signing/public-key.json
+  - update-source.json
+  - CHANGELOG.md
+  - updates/latest.json
+  - package.json
+extraResources:
+  - from: backend
+    to: backend
+    filter:
+      - '**/*'
+      - '!**/__pycache__/**'
+      - '!**/*.pyc'
+  - from: frontend/dist
+    to: frontend/dist
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: Network Automation Setup ${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Network Automation
+portable:
+  artifactName: Network Automation ${version}.${ext}
