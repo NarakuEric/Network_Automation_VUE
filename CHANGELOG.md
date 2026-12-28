@@ -4,7 +4,7 @@
 
 每次发版产出安装版与免安装便携版两个 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含双包 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与本地离线包两种升级通道，升级前自动备份数据库，便携版可回滚。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
-## [1.4.0] — 2026-12-29 命名对齐、图标焕新与代码体检
+## [1.3.1] — 2026-12-29 命名对齐、图标焕新与代码体检
 
 **变更**
 - exe 命名对齐 EVE-NG Lab Exam：`Network Automation <版本>.exe`（免安装便携版）与 `Network Automation Setup <版本>.exe`（安装版）。

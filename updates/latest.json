@@ -1,23 +1,23 @@
 {
-  "version": "1.3.0",
-  "buildId": "1.3.0+20261229-0340",
-  "builtAt": "2026-12-29 03:40:40 +08:00",
-  "notes": "**变更**\n- 删除「机房管理」与「设备台账」两个模块，侧边栏与功能搜索同步移除。\n- OID 字典库回到「信息数据管理」，与命令模板、采集事件放在一起；SNMP 测试页只负责探测，可从字典直接选 OID。\n- 删除「BPF表达式生成器」页面与入口。\n- 侧边栏改为可折叠分组并支持功能搜索，顶栏显示面包屑、版本号与更新中心。\n- 每次发布同时提供免安装便携版与 NSIS 安装版，旧的 exe 自动删除，只保留最新一版。\n\n**兼容性**\n- 设备、监控、配置、备份、IPAM、端口、SNMP、连通性测试等原有功能与数据结构不变。",
-  "githubRepo": "",
+  "version": "1.3.1",
+  "buildId": "1.3.1+20261229-0400",
+  "builtAt": "2026-12-29 04:00:00 +08:00",
+  "notes": "**变更**\n- exe 命名对齐 EVE-NG Lab Exam：`Network Automation <版本>.exe`（免安装便携版）与 `Network Automation Setup <版本>.exe`（安装版）。\n- 更换应用图标：深蓝渐变圆角底 + 青色网络拓扑与终端提示符，同步用于安装包、窗口、任务栏与界面品牌区。\n- 推送源码到 `NarakuEric/Network_Automation_VUE`，在线更新源接通 GitHub Release，验签与哈希校验流程与 EVE-NG Lab Exam 一致。\n\n**修复**\n- 设备下拉框筛选纳管设备时字段不匹配导致列表为空；设备字典补充 `port`/`is_managed`，编辑设备回显真实 SSH 端口。\n- 端口按设备筛选参数前后端不一致；端口采集结果提示由固定 0 改为显示实际新增/更新数量。\n- OID 字典「通用」筛选与「全部厂商」冲突；SNMP v3 补齐认证/加密协议与加密密码输入框。\n- 网络连通性测试输出改为可读文本；「批量配置」更名为「批量采集」，与实际 show 命令采集行为一致。\n- 侧边栏服务状态灯改为根据 `/api/health/` 实时检测；Web SSH 终端标题与连接地址统一使用 `ip` 字段。",
+  "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "NetworkAutomation-1.3.0-Setup-x64.exe",
-      "size": 141729049,
-      "sha256": "21bdd0f6a9504f794f2776c516bc51322f4f086c1e2f57c8579bdb27ef0c362c",
-      "sha512": "718df3ff1c9d44e79a3e34149ca75e6e143392c81f5b36b7ecb288bebd2d1400d3b9158d39b9cab7eb15df44d3b97c06a55a8b7eafe477a620e2aff557d980b4"
+      "fileName": "Network Automation Setup 1.3.1.exe",
+      "size": 141890507,
+      "sha256": "9169f78bc53353bafd54996f6402a186d8ed07b23fc837eec806269b70c2ba44",
+      "sha512": "f24942d52e010a36c203fa2d04ca561b22121aae223788592d525157535c5dc3b17514ce6f9c9645e2c7019d553f0e2ea2104b45a7fd0e9d6b05b7cb32015d8d"
     },
     "portable": {
-      "fileName": "NetworkAutomation-1.3.0-Portable-x64.exe",
-      "size": 112378677,
-      "sha256": "8f1de066d64e546948e5e22c7ad4164ac56a72f635b8fc7a5dd7d015997b6f49",
-      "sha512": "f8a163c5400170a585766add52c841ce6fb0e3c44d1260cabeba36db80fdd869e15042e3e72558bc48a0c32e6aa69ec98037fcceaf1a2328af1bc5f902e1f0e1"
+      "fileName": "Network Automation 1.3.1.exe",
+      "size": 112514319,
+      "sha256": "f5638cfbdd257c7bce38215e0a25f78aa0a2139caf96fac28e2603c76405c627",
+      "sha512": "12ba18fe907d5b2d440c0bd2a7d1e02507a4b9cc72dbf42dac4f376414af690a96818d6228f3760f475c052a0834c614ba8e394e13a63205e95fab411d47dd87"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "dl2spH5zh/HseV6xwZJ1sKvSJEGB9ZW+cZ+Warl7vHRtdoSs4ZHaD2uou2SLwVgFIM+OBvcLLEhl/1fLd5T2Dg=="
+  "signature": "ZlpayprZy8PLTrSoiixrR3VLHBNQcRfctQ0Xm1iS9grrs3P7+pzXNE6xHTniTGV1OnT5KYD5h00zYxK28u1ZDQ=="
 }

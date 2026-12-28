@@ -110,10 +110,12 @@ async function checkOnline() {
   for (const kind of ['setup', 'portable']) {
     const name = raw.files?.[kind]?.fileName;
     if (!name) continue;
-    const asset = assets.find((a) => a.name === name);
+    // GitHub Release 会把资产文件名里的空格转成点号，匹配时两种写法都要兼容
+    const sanitized = name.replace(/\s+/g, '.');
+    const asset = assets.find((a) => a.name === name || a.name === sanitized);
     downloads[kind] = asset
       ? { url: asset.browser_download_url, fileName: name }
-      : { url: `https://github.com/${source.githubRepo}/releases/download/${tag}/${encodeURIComponent(name)}`, fileName: name };
+      : { url: `https://github.com/${source.githubRepo}/releases/download/${tag}/${encodeURIComponent(sanitized)}`, fileName: name };
   }
   return { configured: true, ...normalizeManifest(raw, { downloads }) };
 }
