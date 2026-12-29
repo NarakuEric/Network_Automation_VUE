@@ -1,0 +1,2184 @@
+{
+ "source": "EVE-NG Pro intel",
+ "count": 242,
+ "devices": [
+  {
+   "id": "%2A",
+   "name": "",
+   "description": "",
+   "family": "",
+   "icon": "",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "128T",
+   "name": "128T",
+   "description": "Juniper 128T",
+   "family": "router",
+   "icon": "SDWAN-2D-Juniper-SSR-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "6wind",
+   "name": "6Wind",
+   "description": "6Wind vRouter",
+   "family": "",
+   "icon": "Router_FW.png",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "6wind_vsr",
+   "name": "6WIND_VSR",
+   "description": "6WIND Virtual Service Router",
+   "family": "",
+   "icon": "Router-2D-Gen-Grey-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "a10",
+   "name": "A10",
+   "description": "A10 vThunder",
+   "family": "appliance",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "acs",
+   "name": "ACS",
+   "description": "Cisco ACS",
+   "family": "appliance",
+   "icon": "Firewall-2D-ACS-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "alienvault",
+   "name": "AV",
+   "description": "AlienVault Cybersecurity",
+   "family": "appliance",
+   "icon": "Server-2D-Alien-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "alpine",
+   "name": "alpine",
+   "description": "Cisco CML2 Alpine",
+   "family": "",
+   "icon": "linux-1.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "alteon",
+   "name": "Alteon",
+   "description": "Radware AlteonVA",
+   "family": "appliance",
+   "icon": "Misc-2D-LoadBalancer-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "ampcloud",
+   "name": "AMP_Cloud",
+   "description": "Cisco AMP Cloud",
+   "family": "appliance",
+   "icon": "Firewall-2D-AMP-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "android",
+   "name": "Tablet",
+   "description": "Android VM",
+   "family": "desktop",
+   "icon": "PC-2D-Tablet-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "aos",
+   "name": "AOS",
+   "description": "Juniper Apstra AOS Server",
+   "family": "server",
+   "icon": "Server-2D-Apstra-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "apicem",
+   "name": "APICEM",
+   "description": "Cisco Application Policy Infrastructure",
+   "family": "server",
+   "icon": "Server-2D-APIC-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "apstra-aos",
+   "name": "apstra-aos",
+   "description": "Apstra AOS Server",
+   "family": "server",
+   "icon": "Server-2D-Apstra-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "apstra-ztp",
+   "name": "apstra-ztp",
+   "description": "Apstra ZTP Server",
+   "family": "server",
+   "icon": "Server-2D-Apstra-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "aruba",
+   "name": "ArubaVMC",
+   "description": "Aruba WiFi Controller",
+   "family": "appliance",
+   "icon": "WIFI-2D-ArubaVMC-S.svg",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "arubaamp",
+   "name": "ArubaAMP",
+   "description": "Aruba AirWave",
+   "family": "server",
+   "icon": "Server-2D-Aruba-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "arubacx",
+   "name": "ArubaCX",
+   "description": "Aruba OS-CX Virtual Switch",
+   "family": "switchL3",
+   "icon": "Switch-2D-L2-Aruba-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "arubafc",
+   "name": "FC",
+   "description": "Aruba Fabric Controller",
+   "family": "server",
+   "icon": "Server-2D-Aruba-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "arubanet",
+   "name": "NetEdit",
+   "description": "Aruba NetEdit",
+   "family": "server",
+   "icon": "Server-2D-Aruba-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "asa",
+   "name": "ASA",
+   "description": "Cisco ASA",
+   "family": "firewall",
+   "icon": "Firewall-2D-ASA-S.svg",
+   "profile": "asa",
+   "category": "firewall"
+  },
+  {
+   "id": "asav",
+   "name": "ASAv",
+   "description": "Cisco ASAv",
+   "family": "firewall",
+   "icon": "Firewall-2D-ASA-S.svg",
+   "profile": "asa",
+   "category": "firewall"
+  },
+  {
+   "id": "barracuda",
+   "name": "Baraccuda-NGFW",
+   "description": "Barraccuda NGIPS",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "bigip",
+   "name": "BIGIP",
+   "description": "F5 BIG-IP LTM VE",
+   "family": "appliance",
+   "icon": "Misc-2D-F5-BIG-IP-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "brocadevadx",
+   "name": "vADX",
+   "description": "Brocade vADX",
+   "family": "appliance",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "c1710",
+   "name": "1710",
+   "description": "Cisco IOS 1710 (Dynamips)",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "c3725",
+   "name": "3725",
+   "description": "Cisco IOS 3725 (Dynamips)",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "c7200",
+   "name": "7206VXR",
+   "description": "Cisco IOS 7206VXR (Dynamips)",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "c8000v",
+   "name": "C8K",
+   "description": "Cisco Catalyst 8000v",
+   "family": "router",
+   "icon": "Router-2D-Cat-Green-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "c9800cl",
+   "name": "9800CL",
+   "description": "Cisco C9800-CL WLC",
+   "family": "appliance",
+   "icon": "WIFI-2D-Controller-S.svg",
+   "profile": "ios",
+   "category": "ac"
+  },
+  {
+   "id": "cat9kv",
+   "name": "C9K",
+   "description": "Cisco Catalyst 9000v",
+   "family": "switchL3",
+   "icon": "Switch-2D-Cat9k-Blue-S.svg",
+   "profile": "ios",
+   "category": "switch"
+  },
+  {
+   "id": "cat9kvq200",
+   "name": "C9K",
+   "description": "Cisco Catalyst 9000v Q200",
+   "family": "switchL3",
+   "icon": "Switch-2D-Cat9k-Blue-S.svg",
+   "profile": "ios",
+   "category": "switch"
+  },
+  {
+   "id": "cat9kvuadp",
+   "name": "C9K",
+   "description": "Cisco Catalyst 9000v UADP",
+   "family": "switchL3",
+   "icon": "Switch-2D-Cat9k-Blue-S.svg",
+   "profile": "ios",
+   "category": "switch"
+  },
+  {
+   "id": "catc1k",
+   "name": "cEdge1k",
+   "description": "Cisco SDWAN Catalyst 1000v Edge",
+   "family": "router",
+   "icon": "SDWAN-2D-cEdge-1k-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "catc8k",
+   "name": "cEdge8k",
+   "description": "Cisco SDWAN Catalyst 8000v Edge",
+   "family": "router",
+   "icon": "SDWAN-2D-cEdge-8k-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "catcontrol",
+   "name": "Controller",
+   "description": "Cisco SDWAN Catalyst Controller",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Controller-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "catmanager",
+   "name": "Manager",
+   "description": "Cisco SDWAN Catalyst Manager",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Manager-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "catvalid",
+   "name": "Validator",
+   "description": "Cisco SDWAN Catalyst Validator",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Validator-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "catvedge",
+   "name": "vEdge",
+   "description": "Cisco SDWAN Catalyst vEdge",
+   "family": "router",
+   "icon": "SDWAN-2D-vEdge-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "cda",
+   "name": "cda",
+   "description": "Cisco Context Directory Agent",
+   "family": "appliance",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "ceos",
+   "name": "cEOS",
+   "description": "Arista cEOS Docker",
+   "family": "switchL3",
+   "icon": "Router-2D-Gen-Grey-S.svg",
+   "profile": "eos",
+   "category": "switch"
+  },
+  {
+   "id": "cexpresw",
+   "name": "CExprsW",
+   "description": "Cisco Expressway",
+   "family": "server",
+   "icon": "UC-2D-ExpressWay-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "cips",
+   "name": "IPS",
+   "description": "Cisco IPS",
+   "family": "firewall",
+   "icon": "Firewall-2D-IPS-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "clavisterc",
+   "name": "Clav-cOS",
+   "description": "Clavister cOS Core",
+   "family": "firewall",
+   "icon": "Firewall-2D-Clavister-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "clearpass",
+   "name": "ClearPass",
+   "description": "Aruba ClearPass",
+   "family": "appliance",
+   "icon": "Misc-2D-Network-Analyzer-S.svg",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "cms",
+   "name": "CMS",
+   "description": "Cisco Meeting Server",
+   "family": "server",
+   "icon": "UC-2D-CMS-MeetingServer-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "coeus",
+   "name": "WSA",
+   "description": "Cisco Web Security Appliance (WSA)",
+   "family": "appliance",
+   "icon": "Firewall-2D-WSA-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "cpsg",
+   "name": "CP",
+   "description": "CheckPoint Security Gateway VE",
+   "family": "firewall",
+   "icon": "Firewall-2D-CP-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "crpd",
+   "name": "cRPD",
+   "description": "Juniper cRPD Containerized Routing Protocol Daemon",
+   "family": "",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "csr1000v",
+   "name": "CSR",
+   "description": "Cisco CSR 1000V (XE 3.x)",
+   "family": "router",
+   "icon": "Router-2D-Cat-Blue-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "csr1000vng",
+   "name": "CSR",
+   "description": "Cisco CSR 1000V (XE 16.x)",
+   "family": "router",
+   "icon": "Router-2D-Cat-Blue-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "csrx",
+   "name": "cSRX",
+   "description": "Juniper cSRX Container Firewall",
+   "family": "",
+   "icon": "Juniper-2D-FW-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "ctxsdw",
+   "name": "CTXSDW",
+   "description": "Citrix SD-WAN",
+   "family": "router",
+   "icon": "SDWAN-2D-vEdge-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "cuc",
+   "name": "CUC",
+   "description": "Cisco Unity Connection CUC",
+   "family": "server",
+   "icon": "UC-2D-CUC-Unity-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "cucm",
+   "name": "CUCM",
+   "description": "Cisco CUCM",
+   "family": "server",
+   "icon": "UC-2D-CUCM-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "cue",
+   "name": "CUE",
+   "description": "Cisco Unity Express",
+   "family": "server",
+   "icon": "UC-2D-CUE-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "cumulus",
+   "name": "cumulus",
+   "description": "Cumulus VX",
+   "family": "switchL3",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "cup",
+   "name": "CUP",
+   "description": "Cisco UCM IM & Presence",
+   "family": "server",
+   "icon": "UC-2D-CUP-Presense-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "cvp",
+   "name": "CVP",
+   "description": "Arista CVP",
+   "family": "server",
+   "icon": "Server-2D-Arista-CVP-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "cyberoam",
+   "name": "Cyberoam",
+   "description": "Cyberoam FW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "dcnm",
+   "name": "DCNM",
+   "description": "Cisco Data Center Manager (DCNM)",
+   "family": "server",
+   "icon": "Server-2D-Cisco-DCNM-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "dellos10",
+   "name": "DellOS10",
+   "description": "Dell OS10 Virtualization",
+   "family": "switchL3",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "os10",
+   "category": "switch"
+  },
+  {
+   "id": "dnac",
+   "name": "DNAC",
+   "description": "Cisco Catalyst Center",
+   "family": "",
+   "icon": "dnac.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "docker",
+   "name": "Docker",
+   "description": "Docker.io",
+   "family": "server",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "emulatedlab-win",
+   "name": "Win",
+   "description": "Emulatedlab Microsoft Windows",
+   "family": "",
+   "icon": "PC-2D-Desktop-Windows-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "ensp-pro",
+   "name": "eNSP-Pro",
+   "description": "eNSP Pro",
+   "family": "",
+   "icon": "eNSP-Pro.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "esxi",
+   "name": "esxi",
+   "description": "VMWare ESXi",
+   "family": "server",
+   "icon": "Server-2D-VMware-ESXi-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-ansible",
+   "name": "Docker",
+   "description": "EVE ansible Docker",
+   "family": "server",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-chrome",
+   "name": "Docker",
+   "description": "EVE Chrome Docker",
+   "family": "desktop",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-dind",
+   "name": "Docker",
+   "description": "EVE DIND Docker",
+   "family": "server",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-firefox",
+   "name": "Docker",
+   "description": "EVE Firefox Docker",
+   "family": "desktop",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-gui-server",
+   "name": "Docker",
+   "description": "EVE GUI SERVER Docker",
+   "family": "desktop",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-ostinato",
+   "name": "Docker",
+   "description": "EVE Ostinato Docker",
+   "family": "appliance",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "eve-wireshark",
+   "name": "Docker",
+   "description": "EVE Wireshark Docker",
+   "family": "appliance",
+   "icon": "Misc-2D-Docker-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "extremevoss",
+   "name": "VSP-SW",
+   "description": "Extreme VOSS",
+   "family": "switchL3",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "voss",
+   "category": "switch"
+  },
+  {
+   "id": "extremexos",
+   "name": "ExtremeOs",
+   "description": "ExtremeXOS",
+   "family": "switchL3",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "exos",
+   "category": "switch"
+  },
+  {
+   "id": "fips7",
+   "name": "NGIPS",
+   "description": "Cisco Firepower NGIPS 7",
+   "family": "firewall",
+   "icon": "Firewall-2D-IPS-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "firepower",
+   "name": "FirePower",
+   "description": "Cisco FirePower",
+   "family": "firewall",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "firepower6",
+   "name": "FirePower",
+   "description": "Cisco FirePower 6",
+   "family": "firewall",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "fmc7",
+   "name": "FMC",
+   "description": "Cisco Firepower FMC 7",
+   "family": "appliance",
+   "icon": "Firewall-2D-FMC-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "forescout",
+   "name": "CounterACT",
+   "description": "Forescout CounterACT",
+   "family": "appliance",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "fortinet",
+   "name": "Fortinet",
+   "description": "Fortinet FortiGate",
+   "family": "firewall",
+   "icon": "Firewall-2D-FGT-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "fpfw",
+   "name": "FP-FW",
+   "description": "Forcepoint NGFW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Forcepoint-FW-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "fpsmc",
+   "name": "FP-SMC",
+   "description": "Forcepoint SMC",
+   "family": "appliance",
+   "icon": "Firewall-2D-Forcepoint-SMC-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "freebsd",
+   "name": "FreeBSD",
+   "description": "FreeBSD",
+   "family": "server",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "freenas",
+   "name": "FreeNAS",
+   "description": "FreeNAS NAS",
+   "family": "server",
+   "icon": "Misc-2D-Storage-NAS-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "frr",
+   "name": "FRR",
+   "description": "FRRouting Docker",
+   "family": "router",
+   "icon": "Router-2D-Gen-Grey-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "ftd7",
+   "name": "FTD",
+   "description": "Cisco Firepower FTD 7",
+   "family": "firewall",
+   "icon": "Firewall-2D-FTD-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "h3cserver",
+   "name": "HCL-Server",
+   "description": "H3C Cloud Lab Server",
+   "family": "",
+   "icon": "OpenWRT.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "h3cvac1k",
+   "name": "H3CvAC",
+   "description": "H3C vAC1000",
+   "family": "",
+   "icon": "h3cvac1k.png",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "h3cvacg1k",
+   "name": "H3CvACG",
+   "description": "H3C vACG1000",
+   "family": "",
+   "icon": "h3cvfw1k.png",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "h3cvbras2k",
+   "name": "H3CvBRAS",
+   "description": "H3C vBRAS2000",
+   "family": "",
+   "icon": "h3cvbras1k.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "h3cvfw1k",
+   "name": "H3CvFW",
+   "description": "H3C vFW1000",
+   "family": "",
+   "icon": "h3cvfw1k.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "h3cvlb2k",
+   "name": "H3CvLB",
+   "description": "H3C vLB2000",
+   "family": "",
+   "icon": "h3cvlb1k.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "h3cvsr1k",
+   "name": "H3CvSR",
+   "description": "H3C vSR1000",
+   "family": "",
+   "icon": "h3cvsr2k.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "h3cvsr2k",
+   "name": "H3CvSR",
+   "description": "H3C vSR2000",
+   "family": "",
+   "icon": "h3cvsr2k.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "h3cvswitch_S12600G",
+   "name": "S12600G",
+   "description": "H3C vSwitch S12600G",
+   "family": "",
+   "icon": "Switch L3.png",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "h3cvswitch_S6850",
+   "name": "S6850",
+   "description": "H3C vSwitch S6850",
+   "family": "",
+   "icon": "Switch L3.png",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "h3cvswitch_S7800xpg",
+   "name": "S7800xpg",
+   "description": "H3C vSwitch S7800xpg",
+   "family": "",
+   "icon": "Switch L3.png",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "h3cvswitch_S9850",
+   "name": "S9850",
+   "description": "H3C vSwitch S9850",
+   "family": "",
+   "icon": "Switch L3.png",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "hillstone",
+   "name": "Hillstone",
+   "description": "HillStone FW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Hillstone-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "hpvsr",
+   "name": "VSR1000",
+   "description": "HP VSR1000",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweiac",
+   "name": "AirEngine9700-S",
+   "description": "Huawei AirEngine9700-S",
+   "family": "",
+   "icon": "WIFI-2D-Controller-S.svg",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "huaweiantiddos",
+   "name": "AntiDDoS6600",
+   "description": "Huawei AntiDDoS6600",
+   "family": "",
+   "icon": "huaweianti.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "huaweiapensppro",
+   "name": "AirEngine5773-21",
+   "description": "Huawei AirEngine5773-21",
+   "family": "",
+   "icon": "WIFI-2D-AccessPoint-S.svg",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "huaweiar1k",
+   "name": "AR1000v",
+   "description": "Huawei AR1000v",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweiar2200",
+   "name": "AR2200",
+   "description": "Huawei AR2200",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweiar6700",
+   "name": "AR6700",
+   "description": "Huawei AR6700",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweiar6700VL",
+   "name": "AR6700V-L",
+   "description": "Huawei AR6700V-L",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweice12800",
+   "name": "CE12800-CE",
+   "description": "Huawei CloudEngine 12800",
+   "family": "",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "huaweice6800",
+   "name": "CE6800-CE",
+   "description": "Huawei CloudEngine 6800",
+   "family": "",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "huaweice6800_YunShan",
+   "name": "CE6800",
+   "description": "Huawei YunShan OS CloudEngine 6800",
+   "family": "",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "huaweicx",
+   "name": "CX-CX",
+   "description": "Huawei CloudExchange",
+   "family": "",
+   "icon": "cx.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "huaweiips6000f_e",
+   "name": "IPS6000F-E",
+   "description": "Huawei IPS6000F-E",
+   "family": "",
+   "icon": "Firewall-2D-IPS-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "huaweine40",
+   "name": "NE40",
+   "description": "Huawei NE40",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweine40e",
+   "name": "NE40E-NE",
+   "description": "Huawei NetEngine 40E",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweine5ke",
+   "name": "NE5000E-NE",
+   "description": "Huawei NetEngine 5000E",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweine8000",
+   "name": "NE8000X-M14",
+   "description": "Huawei NetEngine 8000X-M14",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweine9k",
+   "name": "NE9000-NE",
+   "description": "Huawei NetEngine 9000",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "huaweis5700",
+   "name": "S5700",
+   "description": "Huawei S5700",
+   "family": "Layer3 Switch",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "huaweis6700",
+   "name": "S6730H-V2",
+   "description": "Huawei S6730H-V2",
+   "family": "",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "huaweiusg6000f_e",
+   "name": "USG6306F",
+   "description": "Huawei USG6306F",
+   "family": "",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "huaweiusg6kv",
+   "name": "HUSG6000v",
+   "description": "Huawei USG6000v",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "huaweiwaf5k",
+   "name": "HWAF5000",
+   "description": "Huawei WAF5000",
+   "family": "",
+   "icon": "Firewall.png",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "iMaster",
+   "name": "NCE-Campus",
+   "description": "iMaster NCE-Campus",
+   "family": "",
+   "icon": "NCE.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "infoblox",
+   "name": "Infoblox",
+   "description": "Infoblox IPAM",
+   "family": "appliance",
+   "icon": "Misc-2D-Infoblox-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "iol",
+   "name": "R",
+   "description": "Cisco IOL",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "ise",
+   "name": "ISE",
+   "description": "Cisco ISE",
+   "family": "appliance",
+   "icon": "Firewall-2D-ISE-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "isrv",
+   "name": "ISRv",
+   "description": "Cisco ISRv",
+   "family": "router",
+   "icon": "Router-2D-Cat-Green-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "ixiavb",
+   "name": "IxiaVB",
+   "description": "Ixia Virtual Blade",
+   "family": "appliance",
+   "icon": "Misc-2D-Ixia-blade.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "ixiavc",
+   "name": "IxiaVC",
+   "description": "Ixia Virtual Controller",
+   "family": "appliance",
+   "icon": "Server-2D-Ixia.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "jspace",
+   "name": "JunosSpace",
+   "description": "Junos Space",
+   "family": "server",
+   "icon": "Juniper-2D-Space-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "jspacelogcollector",
+   "name": "Junos Space Log Collector (External)",
+   "description": "",
+   "family": "server",
+   "icon": "Juniper-2D-Space-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "jspacepolicy",
+   "name": "Junos Space Policy Enforcer",
+   "description": "",
+   "family": "server",
+   "icon": "Juniper-2D-Space-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "jumpserver",
+   "name": "Jump",
+   "description": "JumpServer",
+   "family": "",
+   "icon": "jumpserver.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "junipervrr",
+   "name": "JVRR",
+   "description": "Juniper RR",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "kemp",
+   "name": "Kemp-VLM",
+   "description": "Kemp LoadMaster",
+   "family": "appliance",
+   "icon": "Firewall-2D-Kemp-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "kerio",
+   "name": "Kerio_Ctrl",
+   "description": "Kerio Control FW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "linux",
+   "name": "Linux",
+   "description": "Linux",
+   "family": "server",
+   "icon": "Server-2D-Linux-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "logzilla",
+   "name": "LogZilla",
+   "description": "LogZilla Log Management Platform",
+   "family": "appliance",
+   "icon": "Misc-2D-LogZilla-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "macos_simple_kvm",
+   "name": "Mac",
+   "description": "Apple MacOS Simple KVM",
+   "family": "desktop",
+   "icon": "PC-2D-Desktop-macOS-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "mikrotik",
+   "name": "Mikrotik",
+   "description": "MikroTik RouterOS",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "routeros",
+   "category": "router"
+  },
+  {
+   "id": "nd",
+   "name": "ND",
+   "description": "Cisco Nexus Dashboard (ND)",
+   "family": "server",
+   "icon": "Server-2D-Nexus-Dashboard-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "netropy",
+   "name": "NetropyVE",
+   "description": "Netropy Network Emulator",
+   "family": "appliance",
+   "icon": "Misc-2D-Netropy-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "newimage",
+   "name": "generic",
+   "description": "New Image",
+   "family": "server",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "newvpc",
+   "name": "vpc",
+   "description": "New VPC",
+   "family": "",
+   "icon": "newvpc.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "nsvpx",
+   "name": "nsvpx",
+   "description": "Citrix Netscaler",
+   "family": "appliance",
+   "icon": "Misc-2D-LoadBalancer-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "nsx",
+   "name": "NSX",
+   "description": "VMWare NSX",
+   "family": "appliance",
+   "icon": "Server-2D-VMware-NSX-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "nxosv9k",
+   "name": "NXOS",
+   "description": "Cisco Nexus 9000v",
+   "family": "switchL3",
+   "icon": "Switch-2D-DC-NX-Blue-S.svg",
+   "profile": "nxos",
+   "category": "switch"
+  },
+  {
+   "id": "olive",
+   "name": "Olive",
+   "description": "Juniper Olive",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "opnsense",
+   "name": "opnsense",
+   "description": "OPNsense",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "ostinato",
+   "name": "Ostinato",
+   "description": "Ostinato",
+   "family": "appliance",
+   "icon": "Misc-2D-Network-Analyzer-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "osx",
+   "name": "Mac",
+   "description": "Apple OSX",
+   "family": "desktop",
+   "icon": "PC-2D-Desktop-macOS-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "paloalto",
+   "name": "PaloAlto",
+   "description": "Palo Alto",
+   "family": "firewall",
+   "icon": "Firewall-2D-PA-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "paloion",
+   "name": "ION",
+   "description": "Palo Alto ION SDWAN",
+   "family": "router",
+   "icon": "Firewall-2D-PA-Panorama-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "panorama",
+   "name": "Panorama",
+   "description": "Palo Alto Panorama",
+   "family": "appliance",
+   "icon": "Firewall-2D-PA-Panorama-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "pfsense",
+   "name": "pfSense",
+   "description": "pfSense Firewall",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "phoebe",
+   "name": "ESA",
+   "description": "Cisco Email Security Appliance (ESA)",
+   "family": "appliance",
+   "icon": "Firewall-2D-ESA-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "prime",
+   "name": "PrimeInfra",
+   "description": "Cisco Prime Infra",
+   "family": "appliance",
+   "icon": "Firewall-2D-Prime-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "pulse",
+   "name": "PulseSecure",
+   "description": "Pulse Secure",
+   "family": "appliance",
+   "icon": "Firewall-2D-PulseSecure-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "qaxcsmp",
+   "name": "Qaxcsmp",
+   "description": "[奇安信] CSMP 云安全管理平台",
+   "family": "",
+   "icon": "Server-1.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "qaxvfw",
+   "name": "Qaxvfw",
+   "description": "[奇安信] QAX 网神新一代智慧防火墙",
+   "family": "",
+   "icon": "qax.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "riverbed",
+   "name": "vRiverbed",
+   "description": "Riverbed",
+   "family": "appliance",
+   "icon": "Misc-2D-Network-Analyzer-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "rsaam",
+   "name": "RSA-AM",
+   "description": "RSA Authentication Manager",
+   "family": "appliance",
+   "icon": "Misc-2D-RSA-AM-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "Ruijiefirewall",
+   "name": "Ruijie-Z5100",
+   "description": "Ruijie vFirewall",
+   "family": "",
+   "icon": "Firewall-2D-ASA-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "Ruijieroute",
+   "name": "Ruijie-RSR",
+   "description": "Ruijie vRoute",
+   "family": "",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "ruijierouter",
+   "name": "Ruijie-RSR",
+   "description": "Ruijie vRoute",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "Ruijieswitch",
+   "name": "Ruijie-SW",
+   "description": "Ruijie vSwitch",
+   "family": "switchL3",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "scrutinizer",
+   "name": "Scrutinizer",
+   "description": "Plixer Scrutinizer",
+   "family": "appliance",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "silveredge",
+   "name": "EdgeConn",
+   "description": "Silver Peak Unity Edge",
+   "family": "router",
+   "icon": "SDWAN-2D-Silver-vEdge-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "silverorch",
+   "name": "Orchestrator",
+   "description": "Silver Peak Unity Orchestrator",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Silver-Orchestrator-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "sonic",
+   "name": "SONiC",
+   "description": "SONiC Virtual Switch",
+   "family": "",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "sonicsw",
+   "name": "S-SW",
+   "description": "Sonic Switch",
+   "family": "switchL3",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "sonicwall",
+   "name": "SonicWall",
+   "description": "SonicWall FW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Sonicwall-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "sophosutm",
+   "name": "SophosUTM",
+   "description": "Sophos UTM",
+   "family": "firewall",
+   "icon": "Firewall-2D-Sophos-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "sophosxg",
+   "name": "SophosXG",
+   "description": "Sophos XG",
+   "family": "firewall",
+   "icon": "Firewall-2D-Sophos-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "srlinux-ixr-d2l",
+   "name": "SRL",
+   "description": "Nokia SRLinux IRXD2L docker",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "srlinux-ixr-d3",
+   "name": "SRL",
+   "description": "Nokia SRLinux IRXD3 docker",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "srlinux-ixr-d3l",
+   "name": "SRL",
+   "description": "Nokia SRLinux IRXD3L docker",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "stealth",
+   "name": "Stealth",
+   "description": "Cisco StealthWatch",
+   "family": "appliance",
+   "icon": "Firewall-2D-Stealthwatch-FC-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "sterra",
+   "name": "S-Terra",
+   "description": "S-Terra",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "timos-ng",
+   "name": "SROS",
+   "description": "Nokia 7750 VSR NG",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "timos",
+   "name": "7750SR",
+   "description": "Nokia 7750 VSR",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "timoscpm-ng",
+   "name": "CPM",
+   "description": "Nokia 7750 CPM NG",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "timoscpm",
+   "name": "CPM",
+   "description": "Nokia 7750 CPM",
+   "family": "router",
+   "icon": "Router-2D-Nokia-SROS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "timosiom-ng",
+   "name": "IOM",
+   "description": "Nokia 7750 IOM NG",
+   "family": "router",
+   "icon": "Router-2D-Nokia-IOM-CardH-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "timosiom",
+   "name": "IOM",
+   "description": "Nokia 7750 IOM",
+   "family": "router",
+   "icon": "Router-2D-Nokia-IOM-CardH-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "titanium",
+   "name": "NXOS",
+   "description": "Cisco NX-OSv (Titanium)",
+   "family": "switchL3",
+   "icon": "Switch-2D-DC-NX-Blue-S.svg",
+   "profile": "nxos",
+   "category": "switch"
+  },
+  {
+   "id": "trendmivtps",
+   "name": "vTPS",
+   "description": "Trend Micro vTPS",
+   "family": "firewall",
+   "icon": "Firewall-2D-Generic-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "uccx",
+   "name": "UCCX",
+   "description": "Cisco UCCX",
+   "family": "server",
+   "icon": "UC-2D-UCCX-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "ucspe",
+   "name": "UCS-PE",
+   "description": "Cisco UCS-PE",
+   "family": "server",
+   "icon": "Server-2D-Generic-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "UMA1500",
+   "name": "UMA",
+   "description": "Huawei UMA1500-V",
+   "family": "",
+   "icon": "UMA.png",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "untangle",
+   "name": "UTFW",
+   "description": "Arista Untangle Firewall",
+   "family": "firewall",
+   "icon": "Firewall-2D-Arista-Untangle-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "utm",
+   "name": "SNS",
+   "description": "Stormshield UTM FW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Stormshield-UTM-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "vcenter",
+   "name": "vCenter",
+   "description": "VMWare vCenter",
+   "family": "server",
+   "icon": "Server-2D-VMware-vCenter-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "veloedge",
+   "name": "VCE",
+   "description": "Velocloud Edge",
+   "family": "router",
+   "icon": "SDWAN-2D-Velo-vEdge-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "velogw",
+   "name": "VCG",
+   "description": "Velocloud Gateway",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Velo-GW-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "veloorch",
+   "name": "VCO",
+   "description": "Velocloud Orchestrator",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Velo-Orchestrator-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "veos",
+   "name": "vEOS",
+   "description": "Arista vEOS Switch",
+   "family": "switchL3",
+   "icon": "Switch-2D-L2-Arista-S.svg",
+   "profile": "eos",
+   "category": "switch"
+  },
+  {
+   "id": "veosr",
+   "name": "vEOS-R",
+   "description": "Arista vEOS Router",
+   "family": "router",
+   "icon": "Router-2D-Gen-Grey-S.svg",
+   "profile": "eos",
+   "category": "router"
+  },
+  {
+   "id": "versaana",
+   "name": "vAnalytics",
+   "description": "Versa Analytics",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Versa-Analytic-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "versadir",
+   "name": "vDirector",
+   "description": "Versa Director",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Versa-Director-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "versafvnf",
+   "name": "vFlexVNF",
+   "description": "Versa FlexVNF",
+   "family": "router",
+   "icon": "SDWAN-2D-Versa-vFlexVNF-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vios",
+   "name": "vIOS",
+   "description": "Cisco vIOS Router",
+   "family": "router",
+   "icon": "Router-2D-Gen-White-S.svg",
+   "profile": "ios",
+   "category": "router"
+  },
+  {
+   "id": "viosl2",
+   "name": "Switch",
+   "description": "Cisco vIOS Switch",
+   "family": "switchL2",
+   "icon": "Switch-2D-L3-Generic-S.svg",
+   "profile": "ios",
+   "category": "switch"
+  },
+  {
+   "id": "vjunosevo",
+   "name": "vEVO",
+   "description": "Juniper vEVO Router",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "vjunosevo23",
+   "name": "vEVO",
+   "description": "Juniper vEVO Router 23.x",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "vjunosevoefi",
+   "name": "vEVO",
+   "description": "Juniper vEVO Router UEFI",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "vjunosrouter",
+   "name": "vRouter",
+   "description": "Juniper vRouter",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "vjunossr",
+   "name": "SSR",
+   "description": "Juniper SSR",
+   "family": "router",
+   "icon": "SDWAN-2D-Juniper-SSR-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vjunosswitch",
+   "name": "vEX",
+   "description": "Juniper vEX Switch",
+   "family": "switchL3",
+   "icon": "Juniper-2D-Switch-S.svg",
+   "profile": "junos",
+   "category": "switch"
+  },
+  {
+   "id": "vjunosswitch25",
+   "name": "vEX",
+   "description": "Juniper vEX 25 Ports",
+   "family": "switchL3",
+   "icon": "Juniper-2D-Switch-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "vmx",
+   "name": "vMX",
+   "description": "Juniper vMX",
+   "family": "router",
+   "icon": "Juniper-2D-Router-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "vmxvcp",
+   "name": "vMX-VCP",
+   "description": "Juniper vMX VCP",
+   "family": "router",
+   "icon": "Juniper-2D-RE-S.svg",
+   "profile": "junos",
+   "category": "router"
+  },
+  {
+   "id": "vmxvfp",
+   "name": "vMX-VFP",
+   "description": "Juniper vMX VFP",
+   "family": "router",
+   "icon": "Juniper-2D-PFE-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vnam",
+   "name": "vNAM",
+   "description": "Cisco vNAM",
+   "family": "appliance",
+   "icon": "Misc-2D-Network-Analyzer-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "vpcs",
+   "name": "VPC",
+   "description": "Virtual PC (VPCS)",
+   "family": "desktop",
+   "icon": "PC-2D-Desktop-Generic-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "vqfxpfe",
+   "name": "vQFX-PFE",
+   "description": "Juniper vQFX PFE",
+   "family": "switchL3",
+   "icon": "Juniper-2D-PFE-S.svg",
+   "profile": "",
+   "category": "switch"
+  },
+  {
+   "id": "vqfxre",
+   "name": "vQFX-RE",
+   "description": "Juniper vQFX RE",
+   "family": "switchL3",
+   "icon": "Juniper-2D-RE-S.svg",
+   "profile": "junos",
+   "category": "switch"
+  },
+  {
+   "id": "vsrx",
+   "name": "vSRX",
+   "description": "Juniper-2D-VSRX-S.svg",
+   "family": "firewall",
+   "icon": "JuniperSRX.png",
+   "profile": "junos",
+   "category": "firewall"
+  },
+  {
+   "id": "vsrx30",
+   "name": "vSRX3-0",
+   "description": "",
+   "family": "firewall",
+   "icon": "Juniper-2D-VSRX-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "vsrxng",
+   "name": "vSRX-NG",
+   "description": "Juniper vSRX NextGen",
+   "family": "firewall",
+   "icon": "Juniper-2D-VSRX-S.svg",
+   "profile": "junos",
+   "category": "firewall"
+  },
+  {
+   "id": "vtbond",
+   "name": "vBond",
+   "description": "Viptela vBond",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Validator-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vtedge",
+   "name": "vEdge",
+   "description": "Viptela vEdge",
+   "family": "router",
+   "icon": "SDWAN-2D-vEdge-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vtmgmt",
+   "name": "vManager",
+   "description": "Viptela vManage",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Manager-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vtsmart",
+   "name": "vSmart",
+   "description": "Viptela vSmart",
+   "family": "appliance",
+   "icon": "SDWAN-2D-Controller-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vwaas",
+   "name": "WAAS",
+   "description": "Cisco vWAAS",
+   "family": "appliance",
+   "icon": "Router-2D-WAAS-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "vwlc",
+   "name": "vWLC",
+   "description": "Cisco vWLC",
+   "family": "appliance",
+   "icon": "WIFI-2D-Controller-S.svg",
+   "profile": "",
+   "category": "ac"
+  },
+  {
+   "id": "vyos",
+   "name": "VyOS",
+   "description": "VyOS",
+   "family": "router",
+   "icon": "Router-2D-Gen-Grey-S.svg",
+   "profile": "vyos",
+   "category": "router"
+  },
+  {
+   "id": "watchguard",
+   "name": "WGFW",
+   "description": "WatchguardFW",
+   "family": "firewall",
+   "icon": "Firewall-2D-Watchguard-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "win",
+   "name": "Win",
+   "description": "Windows",
+   "family": "desktop",
+   "icon": "PC-2D-Desktop-Windows-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "win10",
+   "name": "Win",
+   "description": "Microsoft Windows 10",
+   "family": "",
+   "icon": "PC-2D-Desktop-Windows-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "win7",
+   "name": "Win",
+   "description": "Microsoft Windows",
+   "family": "",
+   "icon": "PC-2D-Desktop-Windows-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "winserver",
+   "name": "Winserver",
+   "description": "Windows Server",
+   "family": "server",
+   "icon": "Server-2D-Windows-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "xrd",
+   "name": "XRD",
+   "description": "Cisco XRD Controlplane docker",
+   "family": "router",
+   "icon": "Router-2D-XRV-S.svg",
+   "profile": "iosxr",
+   "category": "router"
+  },
+  {
+   "id": "xrv",
+   "name": "xrv",
+   "description": "Cisco XRv",
+   "family": "router",
+   "icon": "Router-2D-XRV-S.svg",
+   "profile": "iosxr",
+   "category": "router"
+  },
+  {
+   "id": "xrv8102",
+   "name": "XRv9EFI",
+   "description": "Cisco XRv 8102 EFI",
+   "family": "router",
+   "icon": "Router-2D-XRV-S.svg",
+   "profile": "iosxr",
+   "category": "router"
+  },
+  {
+   "id": "xrv9k",
+   "name": "xrv9k",
+   "description": "Cisco XRv 9000",
+   "family": "router",
+   "icon": "Router-2D-XRV-S.svg",
+   "profile": "iosxr",
+   "category": "router"
+  },
+  {
+   "id": "xrv9k_25",
+   "name": "xrv9k",
+   "description": "Cisco XRv 9000 (v25+)",
+   "family": "",
+   "icon": "Router-2D-XRV-S.svg",
+   "profile": "",
+   "category": "router"
+  },
+  {
+   "id": "zabbix",
+   "name": "Zabbix",
+   "description": "Zabbix monitoring",
+   "family": "server",
+   "icon": "Misc-2D-Zabbix-S.svg",
+   "profile": "",
+   "category": "server"
+  },
+  {
+   "id": "zeus",
+   "name": "Zeus",
+   "description": "Cisco SMA Zeus",
+   "family": "appliance",
+   "icon": "Firewall-2D-WSA-S.svg",
+   "profile": "",
+   "category": "firewall"
+  },
+  {
+   "id": "zscaler",
+   "name": "vZEN",
+   "description": "Z-Scaler vZEN Edge",
+   "family": "appliance",
+   "icon": "Misc-2D-Zscaler-S.svg",
+   "profile": "",
+   "category": "server"
+  }
+ ]
+}

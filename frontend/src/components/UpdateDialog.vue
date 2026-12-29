@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     v-model="visible"
-    width="640px"
+    width="680px"
     class="update-center"
     :show-close="false"
     align-center
@@ -17,82 +17,94 @@
         </div>
         <div class="uc-head-text">
           <div class="uc-title">更新中心</div>
-          <div class="uc-sub">检查官方发布的新版本 · 桌面版可自动升级</div>
+          <div class="uc-sub">检查官方发布的新版本 · 桌面版可一键安全升级</div>
         </div>
-        <button class="uc-close" type="button" title="关闭" @click.stop="closeDialog">
+        <el-button text circle class="uc-close" title="关闭" @click.stop="closeDialog">
           <el-icon :size="16"><Close /></el-icon>
-        </button>
+        </el-button>
       </div>
     </template>
 
     <div class="uc-body">
-      <!-- 版本与来源信息 -->
-      <div class="uc-info">
-        <div class="uc-row"><span>当前版本</span><strong class="uc-mono">v{{ info.version }}</strong></div>
-        <div class="uc-row"><span>构建号</span><strong class="uc-mono">{{ info.buildId }}</strong></div>
-        <div class="uc-row">
-          <span>官方更新源</span>
-          <a v-if="officialUrl" class="uc-link" :href="officialUrl" @click.prevent="openExternal(officialUrl)">{{ officialUrl }}</a>
-          <strong v-else class="uc-muted">未配置</strong>
+      <!-- 状态横幅 -->
+      <div class="uc-hero" :class="'uc-hero-' + statusKind">
+        <div class="uc-hero-icon">
+          <el-icon :size="22">
+            <Loading v-if="statusKind === 'checking'" class="is-loading" />
+            <WarningFilled v-else-if="statusKind === 'error'" />
+            <UploadFilled v-else-if="statusKind === 'available'" />
+            <CircleCheckFilled v-else />
+          </el-icon>
         </div>
-        <div class="uc-row">
-          <span>清单签名</span>
-          <strong :class="signatureVerified ? 'uc-ok' : 'uc-warn'">
-            {{ signatureVerified ? `已验证（${result?.keyId || info.keyId}）` : '未验证 · 仅可手动下载' }}
-          </strong>
+        <div class="uc-hero-text">
+          <div class="uc-hero-title">{{ heroTitle }}</div>
+          <div class="uc-hero-sub">{{ heroSub }}</div>
+        </div>
+        <div v-if="statusKind === 'available'" class="uc-hero-badge">NEW</div>
+      </div>
+
+      <!-- 版本对比 -->
+      <div class="uc-version-card">
+        <div class="uc-version-col">
+          <div class="uc-ver-label">当前安装版本</div>
+          <div class="uc-ver-num uc-mono">v{{ info.version }}</div>
+          <div class="uc-ver-meta uc-mono">{{ info.buildId || '—' }}</div>
+        </div>
+        <div class="uc-version-arrow"><el-icon :size="18"><Right /></el-icon></div>
+        <div class="uc-version-col">
+          <div class="uc-ver-label">官方最新版本</div>
+          <div class="uc-ver-num uc-mono" :class="{ 'uc-ver-new': result?.hasUpdate }">
+            {{ result?.hasUpdate ? `v${result.version}` : `v${info.version}` }}
+          </div>
+          <div class="uc-ver-meta uc-mono">{{ result?.hasUpdate ? (result.buildId || '已签名') : '已是最新' }}</div>
         </div>
       </div>
 
-      <!-- 检查中 -->
-      <div v-if="busy" class="uc-panel uc-panel-busy">
-        <el-icon class="is-loading uc-spin" :size="16"><Loading /></el-icon>
-        <span>正在检查官方更新源…</span>
-      </div>
-
-      <!-- 错误 -->
-      <div v-else-if="error" class="uc-panel uc-panel-error">
-        <div class="uc-panel-title">检查更新失败</div>
-        <div class="uc-err-detail">{{ error }}</div>
-        <div class="uc-hint">可稍后重试，或打开官方 Release 页面手动下载安装包。</div>
-      </div>
-
-      <!-- 有新版本 -->
-      <div v-else-if="result && result.hasUpdate" class="uc-panel uc-panel-new">
-        <div class="uc-new-title">发现新版本 <span class="uc-mono">v{{ result.version }}</span></div>
-        <div class="uc-new-sub uc-mono">
-          当前 v{{ result.currentVersion || info.version }} → v{{ result.version }}
-          <template v-if="result.buildId"> · {{ result.buildId }}</template>
-        </div>
-        <div v-if="noteLines.length" class="uc-notes">
+      <!-- 更新说明 -->
+      <div v-if="result?.hasUpdate && noteLines.length" class="uc-notes-card">
+        <div class="uc-section-label">本次更新内容</div>
+        <div class="uc-notes">
           <div v-for="(line, i) in noteLines" :key="i" :class="line.heading ? 'uc-note-head' : 'uc-note-line'">
             {{ line.text }}
           </div>
         </div>
-        <div v-if="progress" class="uc-progress-wrap">
-          <div class="uc-progress-text"><span>{{ progress.stage }}</span><span class="uc-mono">{{ progress.pct }}%</span></div>
-          <div class="uc-progress-bar"><div class="uc-progress-fill" :style="{ width: `${progress.pct}%` }" /></div>
+      </div>
+
+      <!-- 下载进度 -->
+      <div v-if="progress" class="uc-progress-card">
+        <div class="uc-progress-text"><span>{{ progress.stage }}</span><span class="uc-mono">{{ progress.pct }}%</span></div>
+        <el-progress :percentage="progress.pct || 0" :stroke-width="8" :show-text="false" />
+      </div>
+
+      <!-- 错误与提示 -->
+      <div v-if="error" class="uc-alert uc-alert-error">
+        <div class="uc-alert-title">检查更新失败</div>
+        <div class="uc-alert-detail">{{ error }}</div>
+        <div class="uc-alert-hint">可稍后重试，或打开官方 Release 页面手动下载安装包。</div>
+      </div>
+      <div v-else-if="message" class="uc-alert" :class="{ 'uc-alert-error': message.startsWith('更新失败') }">
+        {{ message }}
+      </div>
+
+      <!-- 来源与签名 -->
+      <div class="uc-section-label">官方来源与安全校验</div>
+      <div class="uc-source-card">
+        <div class="uc-source-row">
+          <span class="uc-source-key">官方仓库</span>
+          <a v-if="officialUrl" class="uc-link" :href="officialUrl" @click.prevent="openExternal(officialUrl)">{{ officialUrl }}</a>
+          <span v-else class="uc-muted">未配置</span>
         </div>
-        <div v-if="message" class="uc-message" :class="{ 'uc-message-err': message.startsWith('更新失败') }">{{ message }}</div>
-      </div>
-
-      <!-- 已是最新 -->
-      <div v-else-if="result" class="uc-panel uc-panel-latest">
-        <div class="uc-panel-title">当前已是最新版本</div>
-        <div class="uc-hint">已检查官方更新源，没有比 <span class="uc-mono">v{{ info.version }}</span> 更新的版本。</div>
-        <div v-if="message" class="uc-message">{{ message }}</div>
-      </div>
-
-      <!-- 未配置 -->
-      <div v-else class="uc-panel uc-panel-idle">
-        <div class="uc-panel-title">检查更新</div>
-        <div class="uc-hint">{{ result?.message || '点击下方「重新检查」获取官方更新源状态。' }}</div>
-      </div>
-
-      <!-- 更新源状态 -->
-      <div v-if="!error" class="uc-channel-label">更新源状态</div>
-      <div v-if="!error" class="uc-channel">
-        <span>GitHub Releases（官方在线）</span>
-        <span class="uc-channel-badge" :class="channelBadgeClass">{{ channelText }}</span>
+        <div class="uc-source-row">
+          <span class="uc-source-key">清单签名</span>
+          <el-tag v-if="signatureVerified" type="success" size="small" effect="light">
+            已验证 · {{ result?.keyId || info.keyId }}
+          </el-tag>
+          <el-tag v-else type="warning" size="small" effect="light">未验证 · 仅可手动下载</el-tag>
+        </div>
+        <div class="uc-source-row">
+          <span class="uc-source-key">更新源状态</span>
+          <span class="uc-channel-badge" :class="channelBadgeClass">{{ channelText }}</span>
+        </div>
       </div>
     </div>
 
@@ -103,10 +115,16 @@
           <el-button :disabled="installing" @click="openOfficialRelease">官方 Release 页面</el-button>
           <el-button :loading="picking" :disabled="installing" @click="pickLocal">选择本地安装包</el-button>
         </div>
-        <el-tooltip :content="installHint" :disabled="!installHint" placement="top">
+        <el-tooltip :content="installHint" placement="top">
           <span class="uc-install-wrap">
-            <el-button type="primary" class="uc-primary-btn" :loading="installing" :disabled="!canInstall" @click="apply">
-              {{ installing ? '更新中…' : '立即更新' }}
+            <el-button
+              type="primary"
+              class="uc-primary-btn"
+              :loading="installing"
+              :disabled="!canInstall"
+              @click="apply"
+            >
+              {{ installing ? '更新中…' : (result?.hasUpdate ? '立即更新' : '已是最新版本') }}
             </el-button>
           </span>
         </el-tooltip>
@@ -118,7 +136,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Close, Loading } from '@element-plus/icons-vue';
+import {
+  CircleCheckFilled, Close, Loading, Right, UploadFilled, WarningFilled,
+} from '@element-plus/icons-vue';
 
 const props = defineProps({ modelValue: Boolean });
 const emit = defineEmits(['update:modelValue']);
@@ -150,6 +170,28 @@ const noteLines = computed(() =>
     .filter(Boolean)
     .map((line) => ({ heading: /^\*\*[^*]+\*\*$/.test(line), text: line.replace(/\*\*/g, '') })),
 );
+
+const statusKind = computed(() => {
+  if (busy.value || installing.value) return 'checking';
+  if (error.value) return 'error';
+  if (result.value?.hasUpdate) return 'available';
+  if (result.value) return 'latest';
+  return 'idle';
+});
+const heroTitle = computed(() => ({
+  checking: installing.value ? '正在安装更新…' : '正在检查官方更新源…',
+  error: '暂时无法连接官方更新源',
+  available: `发现新版本 v${result.value?.version || ''}`,
+  latest: '当前已是最新版本',
+  idle: '准备检查更新',
+}[statusKind.value]));
+const heroSub = computed(() => ({
+  checking: '请稍候，校验签名与下载进度会实时显示在下方的区域',
+  error: '网络或代理异常时可稍后重试，也可手动下载官方安装包',
+  available: `当前 v${info.value.version} · 升级前自动备份数据库、密钥与配置备份`,
+  latest: `已检查官方更新源，没有比 v${info.value.version} 更新的版本`,
+  idle: '点击下方「重新检查」获取官方更新源状态',
+}[statusKind.value]));
 
 const channelText = computed(() => {
   if (error.value) return `不可用：${error.value}`;
@@ -183,7 +225,7 @@ const installHint = computed(() => {
   if (installing.value || busy.value) return '正在处理，请稍候…';
   if (!upd) return '仅在桌面版中可自动升级';
   if (!result.value?.signatureVerified) return '更新清单未通过官方签名验证，为防冒名分发只允许手动下载';
-  if (!result.value?.hasUpdate) return '当前没有可安装的新版本';
+  if (!result.value?.hasUpdate) return `当前已是最新版本 v${info.value.version}，无需更新`;
   return '下载并校验官方安装包后自动升级，升级前自动备份数据库、密钥与配置备份';
 });
 
@@ -267,49 +309,33 @@ async function pickLocal() {
 
 <style scoped>
 .update-center {
-  --uc-surface: #f8fafc;
-  --uc-card: #ffffff;
-  --uc-border: #e2e8f0;
-  --uc-text: #0f172a;
-  --uc-muted: #64748b;
-  --uc-primary: #2563eb;
-  --uc-primary-soft: #eff6ff;
-  --uc-success-soft: #ecfdf5;
-  --uc-success: #059669;
-  --uc-danger-soft: #fef2f2;
-  --uc-danger: #dc2626;
-  --uc-warn: #d97706;
+  --uc-surface: var(--el-fill-color-light, #f8fafc);
+  --uc-card: var(--el-bg-color, #ffffff);
+  --uc-border: var(--el-border-color-light, #e2e8f0);
+  --uc-text: var(--el-text-color-primary, #0f172a);
+  --uc-muted: var(--el-text-color-secondary, #64748b);
+  --uc-primary: var(--el-color-primary, #2563eb);
+  --uc-primary-soft: color-mix(in srgb, var(--uc-primary) 10%, transparent);
+  --uc-success: var(--el-color-success, #059669);
+  --uc-success-soft: color-mix(in srgb, var(--uc-success) 10%, transparent);
+  --uc-danger: var(--el-color-danger, #dc2626);
+  --uc-danger-soft: color-mix(in srgb, var(--uc-danger) 10%, transparent);
+  --uc-warn: var(--el-color-warning, #d97706);
   --el-dialog-bg-color: var(--uc-card);
-  --el-dialog-border-radius: 14px;
+  --el-dialog-border-radius: 16px;
   --el-dialog-padding-primary: 0;
   border: 1px solid var(--uc-border);
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.22);
   color: var(--uc-text);
-}
-html.dark .update-center {
-  --uc-surface: #111827;
-  --uc-card: #1e293b;
-  --uc-border: #334155;
-  --uc-text: #e2e8f0;
-  --uc-muted: #94a3b8;
-  --uc-primary: #60a5fa;
-  --uc-primary-soft: rgba(37, 99, 235, 0.18);
-  --uc-success-soft: rgba(16, 185, 129, 0.15);
-  --uc-success: #34d399;
-  --uc-danger-soft: rgba(239, 68, 68, 0.15);
-  --uc-danger: #f87171;
-  --uc-warn: #fbbf24;
 }
 .uc-mono { font-family: 'Consolas', 'Courier New', monospace; }
 .uc-muted { color: var(--uc-muted); font-weight: 400; }
-.uc-ok { color: var(--uc-success); }
-.uc-warn { color: var(--uc-warn); }
 
 .uc-header {
   display: flex; align-items: center; gap: 12px;
-  padding: 18px 22px; background: var(--uc-surface);
+  padding: 16px 22px; background: var(--uc-surface);
   border-bottom: 1px solid var(--uc-border);
 }
 .uc-logo {
@@ -317,91 +343,105 @@ html.dark .update-center {
   background: var(--uc-primary-soft); color: var(--uc-primary);
   display: flex; align-items: center; justify-content: center;
 }
-.uc-logo svg { width: 21px; height: 21px; }
+.uc-logo svg { width: 20px; height: 20px; }
 .uc-head-text { flex: 1; min-width: 0; }
-.uc-title { font-size: 15px; font-weight: 700; }
+.uc-title { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
 .uc-sub { font-size: 11px; color: var(--uc-muted); margin-top: 3px; }
-.uc-close {
-  position: relative; z-index: 2;
-  border: 0; background: transparent; color: var(--uc-muted);
-  width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
+.uc-close { flex: none; }
+
+.uc-body { padding: 18px 22px 16px; display: flex; flex-direction: column; gap: 12px; }
+
+.uc-hero {
+  display: flex; align-items: center; gap: 14px;
+  padding: 16px 18px; border-radius: 12px;
+  border: 1px solid var(--uc-border); background: var(--uc-surface);
+}
+.uc-hero-icon {
+  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
+  background: var(--uc-card); color: var(--uc-muted);
 }
-.uc-close:hover { background: var(--uc-border); color: var(--uc-text); }
-
-.uc-body { padding: 18px 22px 14px; display: flex; flex-direction: column; gap: 12px; }
-.uc-info { border: 1px solid var(--uc-border); border-radius: 10px; padding: 6px 16px; }
-.uc-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 7px 0; font-size: 12px;
+.uc-hero-text { flex: 1; min-width: 0; }
+.uc-hero-title { font-size: 15px; font-weight: 700; }
+.uc-hero-sub { font-size: 11px; color: var(--uc-muted); margin-top: 4px; line-height: 1.5; }
+.uc-hero-badge {
+  font-size: 10px; font-weight: 700; letter-spacing: 1px;
+  padding: 4px 9px; border-radius: 999px;
+  background: var(--uc-primary); color: #fff;
 }
-.uc-row > span { color: var(--uc-muted); flex-shrink: 0; }
-.uc-row > strong { font-weight: 600; text-align: right; word-break: break-all; }
-.uc-link { color: var(--uc-primary); text-decoration: none; font-size: 12px; font-weight: 500; word-break: break-all; }
-.uc-link:hover { text-decoration: underline; }
+.uc-hero-latest { background: var(--uc-success-soft); border-color: color-mix(in srgb, var(--uc-success) 28%, transparent); }
+.uc-hero-latest .uc-hero-icon { background: var(--uc-success); color: #fff; }
+.uc-hero-latest .uc-hero-title { color: var(--uc-success); }
+.uc-hero-available { background: var(--uc-primary-soft); border-color: color-mix(in srgb, var(--uc-primary) 28%, transparent); }
+.uc-hero-available .uc-hero-icon { background: var(--uc-primary); color: #fff; }
+.uc-hero-available .uc-hero-title { color: var(--uc-primary); }
+.uc-hero-error { background: var(--uc-danger-soft); border-color: color-mix(in srgb, var(--uc-danger) 28%, transparent); }
+.uc-hero-error .uc-hero-icon { background: var(--uc-danger); color: #fff; }
+.uc-hero-error .uc-hero-title { color: var(--uc-danger); }
+.uc-hero-checking .uc-hero-icon { background: var(--uc-primary-soft); color: var(--uc-primary); }
 
-.uc-panel { border-radius: 10px; padding: 14px 16px; border: 1px solid transparent; }
-.uc-panel-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-.uc-hint { font-size: 11px; color: var(--uc-muted); line-height: 1.7; }
-.uc-panel-busy {
-  display: flex; align-items: center; justify-content: center; gap: 9px;
-  background: var(--uc-primary-soft); color: var(--uc-primary); font-size: 12px;
-  border-color: var(--uc-border);
+.uc-version-card {
+  display: flex; align-items: center; gap: 12px;
+  border: 1px solid var(--uc-border); border-radius: 12px; padding: 14px 18px;
 }
-.uc-spin { animation: uc-rotate 1.1s linear infinite; }
-@keyframes uc-rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.uc-panel-error { background: var(--uc-danger-soft); color: var(--uc-danger); }
-.uc-err-detail { font-size: 11px; color: var(--uc-danger); word-break: break-all; line-height: 1.6; }
-.uc-panel-error .uc-hint { color: var(--uc-muted); margin-top: 6px; }
-.uc-panel-latest { background: var(--uc-success-soft); }
-.uc-panel-latest .uc-panel-title { color: var(--uc-success); }
-.uc-panel-idle { background: var(--uc-surface); border-color: var(--uc-border); }
+.uc-version-col { flex: 1; min-width: 0; }
+.uc-version-arrow { color: var(--uc-muted); display: flex; align-items: center; }
+.uc-ver-label { font-size: 11px; color: var(--uc-muted); }
+.uc-ver-num { font-size: 21px; font-weight: 700; margin-top: 3px; }
+.uc-ver-new { color: var(--uc-primary); }
+.uc-ver-meta { font-size: 10px; color: var(--uc-muted); margin-top: 2px; }
 
-.uc-panel-new { background: var(--uc-primary-soft); border-color: var(--uc-border); }
-.uc-new-title { font-size: 14px; font-weight: 700; color: var(--uc-primary); }
-.uc-new-sub { font-size: 11px; color: var(--uc-muted); margin-top: 5px; }
+.uc-section-label { font-size: 11px; font-weight: 600; color: var(--uc-muted); margin-top: 2px; }
+.uc-notes-card { border: 1px solid var(--uc-border); border-radius: 12px; padding: 12px 14px; }
 .uc-notes {
-  margin-top: 12px; padding: 10px 12px; border-radius: 8px;
-  background: var(--uc-card); border: 1px solid var(--uc-border);
-  max-height: 150px; overflow: auto; font-size: 11px; line-height: 1.65;
+  margin-top: 8px; max-height: 148px; overflow: auto;
+  font-size: 11px; line-height: 1.7;
 }
-.uc-note-head { font-weight: 700; color: var(--uc-text); margin: 6px 0 2px; }
+.uc-note-head { font-weight: 700; margin: 6px 0 2px; }
 .uc-note-head:first-child { margin-top: 0; }
 .uc-note-line { color: var(--uc-muted); }
-.uc-progress-wrap { margin-top: 12px; }
-.uc-progress-text { display: flex; justify-content: space-between; font-size: 11px; color: var(--uc-primary); margin-bottom: 5px; }
-.uc-progress-bar { height: 6px; border-radius: 999px; background: var(--uc-border); overflow: hidden; }
-.uc-progress-fill { height: 100%; background: var(--uc-primary); transition: width 0.2s; }
-.uc-message { margin-top: 10px; font-size: 11px; font-weight: 500; color: var(--uc-primary); }
-.uc-message-err { color: var(--uc-danger); }
 
-.uc-channel-label { font-size: 11px; font-weight: 600; color: var(--uc-muted); margin-top: 2px; }
-.uc-channel {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  border: 1px solid var(--uc-border); border-radius: 9px; padding: 9px 13px; font-size: 11px;
+.uc-progress-card { border: 1px solid var(--uc-border); border-radius: 12px; padding: 12px 14px; }
+.uc-progress-text { display: flex; justify-content: space-between; font-size: 11px; color: var(--uc-primary); margin-bottom: 8px; }
+.uc-alert {
+  border-radius: 10px; padding: 10px 14px; font-size: 11px; line-height: 1.6;
+  background: var(--uc-primary-soft); color: var(--uc-primary);
 }
-.uc-channel > span:first-child { color: var(--uc-muted); }
-.uc-channel-badge { border: 1px solid var(--uc-border); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
-.uc-badge-ok { background: var(--uc-primary-soft); color: var(--uc-primary); border-color: var(--uc-primary); }
-.uc-badge-same { background: var(--uc-surface); color: var(--uc-muted); }
+.uc-alert-error { background: var(--uc-danger-soft); color: var(--uc-danger); }
+.uc-alert-title { font-weight: 700; margin-bottom: 3px; }
+.uc-alert-detail { word-break: break-all; }
+.uc-alert-hint { color: var(--uc-muted); margin-top: 4px; }
+
+.uc-source-card {
+  border: 1px solid var(--uc-border); border-radius: 12px; padding: 6px 14px;
+}
+.uc-source-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 8px 0; font-size: 11px;
+}
+.uc-source-row + .uc-source-row { border-top: 1px solid var(--uc-border); }
+.uc-source-key { color: var(--uc-muted); flex-shrink: 0; }
+.uc-link { color: var(--uc-primary); text-decoration: none; font-weight: 500; word-break: break-all; text-align: right; }
+.uc-link:hover { text-decoration: underline; }
+.uc-channel-badge { border-radius: 999px; padding: 2px 9px; white-space: nowrap; background: var(--uc-surface); color: var(--uc-muted); }
+.uc-badge-ok { background: var(--uc-primary-soft); color: var(--uc-primary); }
+.uc-badge-same, .uc-badge-idle { background: var(--uc-surface); color: var(--uc-muted); }
 .uc-badge-error { background: var(--uc-danger-soft); color: var(--uc-danger); }
-.uc-badge-idle { background: var(--uc-surface); color: var(--uc-muted); }
 
 .uc-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  flex-wrap: wrap; padding: 12px 22px; background: var(--uc-surface);
+  flex-wrap: wrap; padding: 14px 22px; background: var(--uc-surface);
   border-top: 1px solid var(--uc-border);
 }
 .uc-footer-left { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; }
 .uc-install-wrap { display: inline-block; flex: none; margin-left: auto; }
-.uc-primary-btn { background: var(--uc-primary) !important; border-color: var(--uc-primary) !important; }
 .uc-primary-btn.is-disabled {
   background: var(--uc-surface) !important;
   border-color: var(--uc-border) !important;
   color: var(--uc-muted) !important;
   opacity: 1 !important;
 }
-@media (max-width: 640px) {
+@media (max-width: 680px) {
   .uc-footer { flex-direction: column; align-items: stretch; }
   .uc-install-wrap { margin-left: 0; }
 }

@@ -99,6 +99,10 @@ class Device(models.Model):
         '是否纳管', default=True, db_index=True,
         help_text='True=可 SSH 采集；False=仅台账记录',
     )
+    is_simulator = models.BooleanField(
+        '模拟器设备', default=False,
+        help_text='True=EVE-NG 等模拟器，按 intel 节点目录判断类型；False=真实设备',
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -117,7 +121,20 @@ class Device(models.Model):
                 self.password_enc.encode('ascii'),
             ).decode('utf-8')
         except Exception:
-            raise ValueError('设备密码解密失败：密钥已变更或密文损坏，请重新录入该设备密码')
+            # 兼容旧版固定密钥密文：首次读取时自动重加密为当前本机密钥
+            from network_automation.keys import LEGACY_ENCRYPTION_KEY
+            try:
+                plain = Fernet(LEGACY_ENCRYPTION_KEY).decrypt(
+                    self.password_enc.encode('ascii'),
+                ).decode('utf-8')
+            except Exception:
+                raise ValueError('设备密码解密失败：密钥已变更或密文损坏，请重新录入该设备密码')
+            self.password = plain
+            try:
+                self.save(update_fields=['password_enc'])
+            except Exception:
+                pass
+            return plain
 
     @password.setter
     def password(self, value):

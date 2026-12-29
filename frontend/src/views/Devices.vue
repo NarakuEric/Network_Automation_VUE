@@ -4,42 +4,58 @@
     <p class="page-desc">纳管设备、自动识别厂商型号、批量扫描与 Web SSH 终端</p>
 
     <div class="naop-toolbar">
-      <el-input v-model="keyword" placeholder="搜索名称 / IP / 厂商" clearable style="width:240px" @keyup.enter="load(1)" @clear="load(1)" />
-      <el-select v-model="statusFilter" placeholder="状态" clearable style="width:120px" @change="load(1)">
+      <el-button type="primary" @click="openAdd"><el-icon><Plus /></el-icon> 添加设备</el-button>
+      <el-button @click="importVisible = true"><el-icon><Upload /></el-icon> 批量导入</el-button>
+      <el-button @click="scanVisible = true"><el-icon><Odometer /></el-icon> 扫描网段</el-button>
+      <el-button :disabled="!selected.length" :loading="collecting" @click="collectSelected">采集设备信息</el-button>
+      <el-button @click="load()"><el-icon><Refresh /></el-icon> 刷新</el-button>
+      <el-button type="danger" plain :disabled="!selected.length" @click="remove(selected.map(r => r.id))">批量删除</el-button>
+      <el-button @click="exportCsv">导出 CSV</el-button>
+      <span class="toolbar-count">{{ selected.length ? `已选中 ${selected.length} 台 / 共 ${total} 台` : `共 ${total} 台设备` }}</span>
+      <div class="spacer"></div>
+      <el-select v-model="sourceFilter" clearable placeholder="全部来源" style="width:130px" @change="load(1)">
+        <el-option label="真实设备" :value="false" />
+        <el-option label="模拟器" :value="true" />
+      </el-select>
+      <el-input v-model="keyword" placeholder="搜索名称 / IP / 厂商" clearable style="width:200px" @keyup.enter="load(1)" @clear="load(1)" />
+      <el-select v-model="statusFilter" placeholder="状态" clearable style="width:110px" @change="load(1)">
         <el-option label="在线" value="online" /><el-option label="告警" value="alarm" /><el-option label="离线" value="offline" />
       </el-select>
       <el-button type="primary" @click="load(1)"><el-icon><Search /></el-icon> 查询</el-button>
-      <div class="spacer"></div>
-      <el-button @click="scanVisible = true"><el-icon><Odometer /></el-icon> 扫描发现</el-button>
-      <el-button @click="importVisible = true"><el-icon><Upload /></el-icon> 批量导入</el-button>
-      <el-button @click="downloadTemplate">下载模板</el-button>
-      <el-button @click="exportCsv">导出 CSV</el-button>
-      <el-button type="primary" @click="openAdd"><el-icon><Plus /></el-icon> 添加设备</el-button>
-      <el-button type="danger" plain :disabled="!selected.length" @click="remove(selected.map(r => r.id))">批量删除</el-button>
     </div>
 
     <div class="naop-card">
-      <el-table :data="rows" v-loading="loading" @selection-change="(v) => selected = v" size="small">
+      <el-table :data="rows" v-loading="loading" @selection-change="(v) => selected = v"
+        @sort-change="onSortChange" size="small" :default-sort="{ prop: 'ip', order: 'ascending' }">
         <el-table-column type="selection" width="42" />
-        <el-table-column prop="name" label="设备名称" min-width="140" />
-        <el-table-column prop="ip" label="管理 IP" width="140" />
-        <el-table-column prop="port" label="SSH端口" width="90" />
-        <el-table-column prop="type" label="类型" width="90">
-          <template #default="{ row }">{{ typeLabel[row.type] || row.type }}</template>
+        <el-table-column prop="name" label="设备名称" min-width="130" sortable="custom" />
+        <el-table-column prop="ip" label="管理 IP" width="140" sortable="custom" class-name="naop-mono" />
+        <el-table-column label="来源" width="85">
+          <template #default="{ row }"><el-tag :type="row.is_simulator ? 'primary' : 'info'" size="small" effect="plain">{{ row.is_simulator ? '模拟器' : '真实' }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column prop="type" label="设备类型" width="105" sortable="custom">
+          <template #default="{ row }"><el-tag size="small" effect="light">{{ typeLabel[row.type] || row.type || '—' }}</el-tag></template>
+        </el-table-column>
+        <el-table-column prop="user" label="用户名" width="100" sortable="custom" />
+        <el-table-column prop="vendor" label="厂商信息" width="110" sortable="custom">
           <template #default="{ row }">
-            <el-tag :type="statusType[row.status] || 'info'" size="small">{{ statusLabel[row.status] || row.status }}</el-tag>
+            <span v-if="row.vendor && row.vendor !== '待识别'" class="vendor-tag">{{ row.vendor }}</span>
+            <span v-else class="naop-muted">待识别</span>
           </template>
         </el-table-column>
-        <el-table-column prop="vendor" label="厂商" width="110" />
-        <el-table-column prop="model" label="型号" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="os" label="系统" width="110" />
-        <el-table-column prop="version" label="版本" min-width="130" show-overflow-tooltip />
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column prop="serial" label="设备序列号" width="140" sortable="custom" show-overflow-tooltip />
+        <el-table-column prop="model" label="设备型号" min-width="130" sortable="custom" show-overflow-tooltip />
+        <el-table-column prop="os" label="操作系统类型" width="120" sortable="custom" show-overflow-tooltip />
+        <el-table-column prop="version" label="操作系统版本" min-width="140" sortable="custom" show-overflow-tooltip />
+        <el-table-column prop="status" label="状态" width="100" sortable="custom">
+          <template #default="{ row }">
+            <span class="status-badge" :class="'st-' + row.status"><i class="st-dot" />{{ statusLabel[row.status] || row.status }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openTerminal(row)">终端</el-button>
-            <el-button link type="primary" @click="collect(row)">采集</el-button>
+            <el-button link type="primary" @click="collect([row])">采集</el-button>
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="remove([row.id])">删除</el-button>
           </template>
@@ -47,7 +63,7 @@
       </el-table>
       <el-pagination
         style="margin-top:14px;justify-content:flex-end"
-        background layout="total, sizes, prev, pager, next"
+        background layout="total, sizes, prev, pager, next, jumper"
         :total="total" v-model:current-page="page" v-model:page-size="size"
         :page-sizes="[20, 50, 100]" @current-change="load()" @size-change="load(1)"
       />
@@ -56,6 +72,12 @@
     <el-dialog v-model="formVisible" :title="editing ? '编辑设备' : '添加设备'" width="560px" destroy-on-close>
       <el-form :model="form" label-width="100px">
         <el-form-item label="管理 IP" required><el-input v-model="form.ip" placeholder="如 192.168.1.1" /></el-form-item>
+        <el-form-item label="设备来源">
+          <el-radio-group v-model="form.is_simulator">
+            <el-radio :value="false">真实设备</el-radio>
+            <el-radio :value="true">模拟器（EVE-NG）</el-radio>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="设备类型" required>
           <el-select v-model="form.device_category" style="width:100%">
             <el-option v-for="(label, key) in typeLabel" :key="key" :label="label" :value="key" />
@@ -79,7 +101,7 @@
         <input ref="csvFile" type="file" accept=".csv,text/csv" style="display:none" @change="onCsvFile">
         <el-button size="small" @click="csvFile?.click()">选择 CSV 文件</el-button>
         <el-button size="small" @click="downloadTemplate">下载模板</el-button>
-        <span class="naop-muted">列：ip,username,password,port,device_category,device_type</span>
+        <span class="naop-muted">列：ip,username,password,port,device_category,device_type,is_simulator</span>
       </div>
       <el-input v-model="csvText" type="textarea" :rows="7" placeholder="或直接粘贴 CSV 内容（首行为表头）" class="naop-mono" />
       <div v-if="importResults.length" class="naop-pre" style="max-height:180px;margin-top:10px">{{ importResults.join('\n') }}</div>
@@ -112,6 +134,12 @@
         </div>
         <el-divider content-position="left">直接添加选中的设备</el-divider>
         <el-form label-width="100px">
+          <el-form-item label="设备来源">
+            <el-radio-group v-model="batchAdd.is_simulator">
+              <el-radio :value="false">真实设备</el-radio>
+              <el-radio :value="true">模拟器（EVE-NG）</el-radio>
+            </el-radio-group>
+          </el-form-item>
           <el-form-item label="设备类型" required>
             <el-select v-model="batchAdd.device_category" style="width:100%">
               <el-option v-for="(label, key) in typeLabel" :key="key" :label="label" :value="key" />
@@ -155,7 +183,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { saveAs } from 'file-saver';
 import { api, okMessage } from '@/api';
@@ -165,6 +193,10 @@ const store = useAppStore();
 const typeLabel = { router: '路由器', switch: '交换机', firewall: '防火墙', ac: '无线控制器', server: '服务器' };
 const statusLabel = { online: '在线', alarm: '告警', offline: '离线' };
 const statusType = { online: 'success', alarm: 'warning', offline: 'danger' };
+const sortField = ref('ip');
+const sortOrder = ref('asc');
+const collecting = ref(false);
+let sse = null;
 
 const rows = ref([]);
 const importVisible = ref(false);
@@ -177,18 +209,19 @@ const page = ref(1);
 const size = ref(20);
 const keyword = ref('');
 const statusFilter = ref('');
+const sourceFilter = ref('');
 const selected = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const formVisible = ref(false);
 const editing = ref(null);
-const form = reactive({ ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false });
+const form = reactive({ ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false, is_simulator: false });
 const scanVisible = ref(false);
 const scanning = ref(false);
 const scanForm = reactive({ targets: '', port: 22, concurrency: 50, timeout: 1.0 });
 const scanResult = ref([]);
 const scanSelected = reactive({});
-const batchAdd = reactive({ device_category: 'auto', username: '', password: '', device_type: '' });
+const batchAdd = reactive({ device_category: 'auto', username: '', password: '', device_type: '', is_simulator: false });
 const batchAdding = ref(false);
 const progressVisible = ref(false);
 const batchProgress = ref([]);
@@ -202,6 +235,9 @@ async function load(p = page.value) {
       page: p, size: size.value, all: 1,
       q: keyword.value.trim() || undefined,
       status: statusFilter.value || undefined,
+      sort: sortField.value,
+      order: sortOrder.value,
+      is_simulator: sourceFilter.value === '' ? undefined : (sourceFilter.value ? '1' : '0'),
     });
     rows.value = res.devices || [];
     total.value = res.total || 0;
@@ -211,24 +247,28 @@ async function load(p = page.value) {
 
 function openAdd() {
   editing.value = null;
-  Object.assign(form, { ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false });
+  Object.assign(form, { ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false, is_simulator: false });
   formVisible.value = true;
 }
 
 function openEdit(row) {
   editing.value = row;
-  Object.assign(form, { ip: row.ip, device_category: row.type, username: row.user, password: '', port: row.port || 22, has_password: row.has_password });
+  Object.assign(form, { ip: row.ip, device_category: row.type, username: row.user, password: '', port: row.port || 22, has_password: row.has_password, is_simulator: !!row.is_simulator });
   formVisible.value = true;
 }
 
 async function save() {
   saving.value = true;
   try {
+    const payload = {
+      ip: form.ip, device_category: form.device_category, username: form.username,
+      password: form.password, port: form.port, is_simulator: form.is_simulator,
+    };
     if (editing.value) {
-      await api.post(`/api/devices/${editing.value.id}/update/`, form);
+      await api.post(`/api/devices/${editing.value.id}/update/`, payload);
       okMessage('设备已更新');
     } else {
-      await api.post('/api/devices/add/', form);
+      await api.post('/api/devices/add/', payload);
       okMessage('设备已添加，正在后台识别');
     }
     formVisible.value = false;
@@ -243,11 +283,54 @@ async function remove(ids) {
   load();
 }
 
-async function collect(row) {
-  ElMessage.info(`正在采集 ${row.name} ...`);
-  const res = await api.post(`/api/devices/${row.id}/collect/`, {});
-  okMessage(res.message || `采集完成：${row.name}`);
-  load();
+function onSortChange({ prop, order }) {
+  sortField.value = prop || 'ip';
+  sortOrder.value = order === 'descending' ? 'desc' : 'asc';
+  load(1);
+}
+
+async function collect(targets) {
+  const list = Array.isArray(targets) ? targets : [targets];
+  if (!list.length) return;
+  collecting.value = true;
+  let okCount = 0, failCount = 0;
+  try {
+    for (const row of list) {
+      try {
+        await api.post(`/api/devices/${row.id}/collect/`, {});
+        okCount++;
+      } catch { failCount++; }
+    }
+    if (failCount) ElMessage.warning(`采集完成：成功 ${okCount} 台，失败 ${failCount} 台`);
+    else okMessage(`采集完成：成功 ${okCount} 台`);
+    load();
+  } finally { collecting.value = false; }
+}
+
+function collectSelected() {
+  collect(selected.value);
+}
+
+function initStatusSse() {
+  if (sse || typeof EventSource === 'undefined') return;
+  try {
+    sse = new EventSource(api.mediaUrl('/api/devices/status/stream/'));
+    sse.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data || '{}');
+        if (!data.ok || !Array.isArray(data.devices)) return;
+        const map = new Map(data.devices.map((x) => [x.id, x.status]));
+        let changed = false;
+        rows.value.forEach((r) => {
+          if (map.has(r.id) && r.status !== map.get(r.id)) { r.status = map.get(r.id); changed = true; }
+        });
+        if (changed) {
+          // 若启用状态筛选，状态变化后重新拉取以保持筛选一致
+          if (statusFilter.value) load();
+        }
+      } catch { /* 忽略单条心跳解析异常 */ }
+    };
+  } catch { sse = null; }
 }
 
 const scanSummary = computed(() => {
@@ -301,6 +384,7 @@ async function batchAddFromScan() {
         port: scanForm.port,
         device_category: batchAdd.device_category,
         device_type: batchAdd.device_type,
+        is_simulator: batchAdd.is_simulator,
       });
       item.state = 'done'; item.msg = r.device?.name || '添加成功';
       okCount++;
@@ -316,24 +400,25 @@ async function batchAddFromScan() {
 
 function openTerminal(row) { store.openTerminal(row); }
 
-const CSV_HEADER = 'ip,username,password,port,device_category,device_type';
+const CSV_HEADER = 'ip,username,password,port,device_category,device_type,is_simulator';
 function downloadCsv(filename, text) {
   saveAs(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }), filename);
 }
 function downloadTemplate() {
-  downloadCsv('device_template.csv', CSV_HEADER + '\n192.168.1.1,admin,admin,22,switch,huawei\n');
+  downloadCsv('device_template.csv', CSV_HEADER + '\n192.168.1.1,admin,admin,22,auto,huawei,false\n');
 }
 async function exportCsv() {
   const res = await api.get('/api/devices/', {
     page: 1, size: 100000, all: 1,
     q: keyword.value.trim() || undefined,
     status: statusFilter.value || undefined,
+    is_simulator: sourceFilter.value === '' ? undefined : (sourceFilter.value ? '1' : '0'),
   });
   const all = res.devices || [];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [CSV_HEADER];
   all.forEach((d) => {
-    lines.push([d.ip, d.user, '', d.port || 22, d.type || 'auto', d.netmiko_type || ''].map(esc).join(','));
+    lines.push([d.ip, d.user, '', d.port || 22, d.type || 'auto', d.netmiko_type || '', d.is_simulator ? 'true' : 'false'].map(esc).join(','));
   });
   downloadCsv('devices.csv', lines.join('\n'));
   okMessage(`已导出 ${all.length} 台设备`);
@@ -361,7 +446,8 @@ async function runImport() {
   const header = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
   const idx = (name) => header.indexOf(name);
   const ii = idx('ip'), ui = idx('username'), pi = idx('password'),
-    poi = idx('port'), ci = idx('device_category'), ti = idx('device_type');
+    poi = idx('port'), ci = idx('device_category'), ti = idx('device_type'),
+    si = idx('is_simulator');
   if (ii < 0 || ui < 0 || pi < 0) return ElMessage.warning('表头必须包含 ip,username,password');
   importing.value = true;
   importResults.value = [];
@@ -375,6 +461,7 @@ async function runImport() {
         port: Number(c[poi] || 22) || 22,
         device_category: (c[ci] || 'auto').trim() || 'auto',
         device_type: (c[ti] || '').trim(),
+        is_simulator: si >= 0 && ['true', '1', 'yes', '是'].includes((c[si] || '').trim().toLowerCase()),
       };
       if (!payload.ip) { importResults.value.push(`第 ${i + 1} 行：缺少 IP，跳过`); continue; }
       try {
@@ -389,10 +476,21 @@ async function runImport() {
   } finally { importing.value = false; }
 }
 
-onMounted(() => load(1));
+onMounted(() => { load(1); initStatusSse(); });
+onBeforeUnmount(() => { sse?.close(); sse = null; });
 </script>
 
 <style scoped>
+.toolbar-count { font-size: 12px; color: var(--naop-muted); white-space: nowrap; }
+.vendor-tag { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.status-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+.st-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.st-online { color: var(--el-color-success); }
+.st-online .st-dot { background: var(--el-color-success); }
+.st-alarm { color: var(--el-color-warning); }
+.st-alarm .st-dot { background: var(--el-color-warning); }
+.st-offline { color: var(--el-color-danger); }
+.st-offline .st-dot { background: var(--el-color-danger); }
 .scan-result-list { max-height: 220px; overflow: auto; border: 1px solid var(--naop-border); border-radius: 8px; padding: 6px; }
 .scan-result-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; font-size: 12px; }
 .scan-result-item:hover { background: var(--naop-bg); }

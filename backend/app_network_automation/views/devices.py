@@ -39,6 +39,11 @@ def api_device_list(request):
             Q(name__icontains=kw) | Q(ip_address__icontains=kw) |
             Q(vendor__icontains=kw) | Q(model__icontains=kw),
         )
+    sim_filter = (request.GET.get('is_simulator') or '').strip().lower()
+    if sim_filter in ('1', 'true', 'yes'):
+        qs = qs.filter(is_simulator=True)
+    elif sim_filter in ('0', 'false', 'no'):
+        qs = qs.filter(is_simulator=False)
     items_all = _apply_device_sort(qs, sort_field, order)
     status_filter = (request.GET.get('status') or '').strip().lower()
     if status_filter in ('online', 'alarm', 'offline'):
@@ -96,6 +101,7 @@ def api_device_add(request):
     port_raw = body.get('port')
     port_str = str(port_raw).strip() if port_raw not in (None, '') else '22'
     device_type = (body.get('device_type') or '').strip()
+    is_simulator = body.get('is_simulator') in (True, 'true', '1', 1, 'yes')
 
     if not all([ip, username, password, port_str]):
         return JsonResponse({'ok': False, 'error': 'IP、用户名、密码、端口均为必填'}, status=400)
@@ -131,7 +137,7 @@ def api_device_add(request):
         return JsonResponse({'ok': False, 'error': msg, 'code': code}, status=400)
 
     if category == 'auto' or not category:
-        category = _guess_device_category(info)
+        category = _guess_device_category(info, is_simulator=is_simulator)
     if category not in valid_categories:
         category = 'switch'
 
@@ -145,6 +151,7 @@ def api_device_add(request):
         username=username,
         port=port,
         is_managed=True,
+        is_simulator=is_simulator,
         netmiko_type=info.get('netmiko_type', ''),
         vendor=info.get('vendor', ''),
         model=info.get('model', ''),
@@ -241,6 +248,9 @@ def api_device_update(request, device_id):
     device.port = port
 
     update_fields = ['device_category', 'username', 'port']
+    if 'is_simulator' in body:
+        device.is_simulator = body['is_simulator'] in (True, 'true', '1', 1, 'yes')
+        update_fields.append('is_simulator')
 
     old_ip = device.ip_address
     ip_changed = bool(new_ip and new_ip != old_ip)
@@ -326,6 +336,17 @@ def api_device_collect(request, device_id):
     device.os_type = info.get('os_type') or device.os_type
     device.os_version = info.get('os_version') or device.os_version
     device.netmiko_type = info.get('netmiko_type') or device.netmiko_type
+
+    # 模拟器设备按 EVE-NG intel 目录重新校准类型，真实设备保留用户手选类型
+    if device.is_simulator:
+        from .common import _guess_device_category
+        guessed = _guess_device_category({
+            'hostname': device.name, 'vendor': device.vendor,
+            'model': device.model, 'os_type': device.os_type,
+            'netmiko_type': device.netmiko_type,
+        }, is_simulator=True)
+        if guessed:
+            device.device_category = guessed
 
     metrics = info.get('metrics') or {}
     if metrics:

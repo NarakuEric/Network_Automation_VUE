@@ -69,13 +69,9 @@ def load_or_create_keys(base_dir):
 
 
 def migrate_legacy_passwords():
-    """把旧版硬编码密钥加密的设备密码一次性迁移到本机密钥。"""
+    """把旧版硬编码密钥加密的设备密码迁移到本机密钥（幂等，可重复调用）。"""
     from django.conf import settings
     from app_network_automation.models import Device
-
-    marker = Path(settings.NAOP_DATA_DIR) / '.legacy-key-migrated'
-    if marker.exists():
-        return 0
 
     old_fernet = Fernet(LEGACY_ENCRYPTION_KEY)
     new_fernet = Fernet(settings.ENCRYPTION_KEY)
@@ -88,6 +84,4 @@ def migrate_legacy_passwords():
         device.password_enc = new_fernet.encrypt(plain.encode('utf-8')).decode('ascii')
         device.save(update_fields=['password_enc'])
         count += 1
-
-    marker.write_text('ok\n', encoding='utf-8')
     return count

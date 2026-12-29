@@ -38,6 +38,19 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
         self.device = device
         await self.accept()
 
+        # 离线设备先探活再解密密码，避免把「设备不可达」误报成「密码解密失败」
+        try:
+            reachable = await self.loop.run_in_executor(None, self._check_reachable)
+        except Exception:
+            reachable = False
+        if not reachable:
+            await self.send(
+                text_data=f'\r\n[连接失败] 设备 {device.name}（{device.ip_address}:{device.port or 22}）当前离线或 SSH 端口不可达，'
+                          '请确认设备已开机且网络连通后再打开终端。\r\n'
+            )
+            await self.close(code=4001)
+            return
+
         try:
             await self.loop.run_in_executor(None, self._connect_ssh)
         except paramiko.AuthenticationException:
@@ -71,6 +84,13 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             return Device.objects.get(ip_address=self.device_id)
         except Device.DoesNotExist:
             return None
+
+    def _check_reachable(self):
+        d = self.device
+        if not d.ip_address:
+            return False
+        with socket.create_connection((d.ip_address, d.port or 22), timeout=3):
+            return True
 
     def _connect_ssh(self):
         d = self.device

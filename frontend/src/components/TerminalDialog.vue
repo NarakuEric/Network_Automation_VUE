@@ -73,8 +73,8 @@
           </div>
           <div class="term-sidebar-list">
             <el-empty v-if="!snippets.length" description="暂无适用命令" :image-size="48" />
-            <button v-for="(c, i) in snippets" :key="i" type="button" class="term-snippet"
-              :title="c.description || c.command" @click="runSnippet(c.command)">
+            <button v-for="c in snippets" :key="c.id || c.name" type="button" class="term-snippet"
+              :title="`${c.command}\n${c.description || '点击填入终端，按回车执行'}`" @click="runSnippet(c.command)">
               {{ c.name }}
             </button>
           </div>
@@ -135,9 +135,11 @@ const activeDeviceName = computed(() => {
 const snippets = computed(() => {
   const s = store.terminal.sessions.find((x) => x.id === store.terminal.activeId);
   const vendor = String(s?.device?.vendor || '').toLowerCase().trim();
-  if (!vendor) return allCommands.value;
-  const matched = allCommands.value.filter((c) => !c.vendor || String(c.vendor).toLowerCase().trim() === vendor);
-  return matched.length ? matched : allCommands.value;
+  // 仅展示已启用且有命令内容的模板
+  const usable = allCommands.value.filter((c) => c.enabled !== false && String(c.command || '').trim());
+  if (!vendor) return usable;
+  const matched = usable.filter((c) => !c.vendor || String(c.vendor).toLowerCase().trim() === vendor);
+  return matched.length ? matched : usable;
 });
 
 function effectiveTheme() {
@@ -344,15 +346,15 @@ function toggleSidebar() {
 async function runSnippet(cmd) {
   const inst = instances.get(store.terminal.activeId);
   if (!inst) return;
-  if (DANGER_CMDS.some((d) => new RegExp(`(?:^|\\s)${d}\\b`, 'i').test(cmd))) {
+  if (DANGER_CMDS.some((d) => new RegExp(`(?:^|\\s)${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cmd))) {
     try {
-      await ElMessageBox.confirm(`即将执行高风险命令「${cmd}」，确定继续吗？`, '危险命令确认', {
-        confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning',
+      await ElMessageBox.confirm(`即将填入高风险命令「${cmd}」，确定继续吗？`, '危险命令确认', {
+        confirmButtonText: '确认填入', cancelButtonText: '取消', type: 'warning',
       });
     } catch { return; }
   }
-  inst.term.paste(cmd);
   inst.term.focus();
+  inst.term.paste(cmd);
 }
 
 const onWinResize = () => fit();

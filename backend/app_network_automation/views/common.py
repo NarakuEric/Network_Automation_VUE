@@ -185,6 +185,7 @@ def device_to_dict(d):
         'monitor_updated': updated,
         'has_password': bool(d.password_enc),
         'is_managed': bool(d.is_managed),
+        'is_simulator': bool(d.is_simulator),
     }
 
 
@@ -244,7 +245,13 @@ def _apply_device_sort(devices, sort_field='ip', order='asc'):
     return sorted(devices, key=_make_device_sort_key(attr), reverse=reverse)
 
 
-def _guess_device_category(info):
+def _guess_device_category(info, is_simulator=False):
+    """设备类型判断：模拟器按 EVE-NG intel 目录，真实设备按厂商/型号特征。"""
+    if is_simulator:
+        from ..simulator_intel import classify_simulator_device
+        category, _ = classify_simulator_device(info)
+        if category:
+            return category
     vendor = (info.get('vendor') or '').lower()
     model = (info.get('model') or '').lower()
     os_type = (info.get('os_type') or '').lower()
