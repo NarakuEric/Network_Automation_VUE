@@ -1,17 +1,17 @@
 {
-  "version": "1.3.29",
-  "buildId": "1.3.29+20261230-0713",
-  "builtAt": "2026-12-30 07:13:46 +08:00",
-  "notes": "**P0 安全与数据生命周期**\n- 干掉源码里写死的 SECRET_KEY 和 Fernet 密钥：首次启动按机器生成并持久化到 `%APPDATA%\\Network Automation\\secrets.json`，旧库里用固定密钥加密的设备密码启动时自动迁移到新密钥；解密失败给出明确提示，不再 500。\n- 内嵌服务默认关 DEBUG、彻底不挂 `/media/`，只认桌面壳启动生成的随机 token + 白名单 Origin/Host，收紧 CORS 与 `@csrf_exempt`，SSE 接口补 GET 方法守卫并改异步不阻塞线程池。\n- SSH 不再把弱算法排在最前面，签名按声明算法严格校验；终端持久化 known_hosts（首次记录指纹、变更直接拒绝），不再无脑 AutoAddPolicy。\n- 配置下发区分「保存类」和「破坏性命令」：只有 commit/save 会自动回 Y，reload/erase/delete 等必须前端二次确认并带 `confirm=true`；采集事件强制只读白名单并走并发闸门；同一会话加执行锁，切换/删除设备自动释放旧 SSH 会话。\n- 数据库、密钥、known_hosts、配置备份统一放 userData；升级前备份与 NSIS 迁移都补上 media 与密钥；打包显式排除 `.venv`、`db.sqlite3`、`media/",
+  "version": "1.3.30",
+  "buildId": "1.3.30+20261230-0733",
+  "builtAt": "2026-12-30 07:33:06 +08:00",
+  "notes": "**修复**\n- 1.3.28 引入的「设备密码解密失败」根因：Django `connection_created` 信号默认弱引用，`AppConfig.ready()` 内的局部回调被 GC 回收，旧硬编码密钥迁移从未执行。现改为模块级函数 + `weak=False`，迁移幂等且 `Device.password` 读取旧密文时自动重加密自愈；内嵌服务启动自动执行 `migrate`，安装版升级不再漏新迁移。\n- 终端打开离线设备时先 TCP 探活再解密密码，不再把「设备离线」误报成「密码解密失败」。\n- 批量导入弹窗与列表页重复的「下载模板」按钮冲突：模板按钮只保留在导入弹窗内。\n- 终端快捷命令过滤已禁用模板，提示可查看完整命令，危险命令确认与焦点顺序修正。\n\n**变更**\n- 更新中心前端重做：状态横幅、当前/最新版本的对比卡片、更新内容与下载进度、官方来源与签名校验分区，已是最新版本时主按钮明确禁用并显示「已是最新版本」；全面跟随明暗主题。\n- 新增 EVE-NG Pro `intel/*.yml` 节点目录（242 个节点）分类数据，设备增加「真实设备 / 模拟器」来源字段：模拟器按 EVE-NG intel 目录判断设备类型，真实设备沿用原厂商/型号启发式；添加/编辑/扫描/CSV 导入/列表筛选/导出均支持来源字段。\n- 设备列表按原项目对齐：补齐设备序列号/",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.29.exe",
-      "size": 138091285,
-      "sha256": "ab394da265c9d10c63212d855bc648707dba3a4fcc3629ca68ebec0756976189",
-      "sha512": "a17bfdb3a0c3d7f547c35b47a3ab8122791b8bc9ced7ac82e8df6ccaaef19b8fb5e8c7c1d2bad8da29e1d09754df8c4ee624d514d5f42093d55e1bb4d04f22ae"
+      "fileName": "Network Automation Setup 1.3.30.exe",
+      "size": 138150792,
+      "sha256": "0af47aa7b4fb1bbf66846d4c8a60dca23d8bec92097d3d11d4169e92d6a3ad4c",
+      "sha512": "7fe288be1726bff7a085b53711cb5de461a18d4387e180fd711e849d34503db45e11c1887f1af3f0d0495403bfe78f5523f36951555d7fed18dfcf5b66e041dc"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "q9uMU3mRVumOtL90lnUWg7wgLJimJQft4zmCZX00RM+gJYvB97xttdWdKJLQ7mqW67jxkDfBQvbNjdSn+HKyDg=="
+  "signature": "pLrmwjcX+ZKt72sBukHvVuh1b13s4R2gDmWi9RA5BDR5xGlkNsoYIoC6qY4R2Ncjo66qfPDFFjMul41FRd4ECA=="
 }
