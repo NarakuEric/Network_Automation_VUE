@@ -4,6 +4,12 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.29] — 2026-12-30 修复安装版缺少内嵌 Python
+
+**修复**
+- 1.3.28 打包过滤把 `backend/.venv` 一并排除了，安装版启动直接报「未找到 Python 解释器」：现在只排除数据库/备份/密钥等运行时数据，`.venv` 继续随安装包分发，纯 EXE 不依赖本机 Python。
+- `electron/build.cjs` 构建后断言 `resources/backend/.venv/Scripts/python.exe` 存在，防止以后再改过滤规则时把解释器误删。
+
 ## [1.3.28] — 2026-12-30 全面审核修复：安全加固、时区统一、数据一致性与回归测试
 
 **P0 安全与数据生命周期**
