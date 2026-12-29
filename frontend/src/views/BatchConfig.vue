@@ -1,75 +1,188 @@
 <template>
   <div>
-    <h2 class="page-title">批量采集</h2>
-    <p class="page-desc">对多台设备批量执行「采集事件」中的 show 命令，并自动归档为信息采集备份</p>
+    <h2 class="page-title">批量配置下发</h2>
+    <p class="page-desc">对多台设备逐条下发配置命令，可选保存配置并实时查看执行结果</p>
 
-    <div class="naop-toolbar">
-      <DeviceSelect v-model="deviceIds" multiple managed-only placeholder="选择多台设备" width="360px" />
-      <el-select v-model="eventId" placeholder="选择采集事件" style="width:240px" @focus="loadEvents">
-        <el-option v-for="e in events" :key="e.id" :label="e.name" :value="e.id" />
-      </el-select>
-      <el-button type="primary" :loading="busy" @click="run">开始执行</el-button>
-      <div class="spacer"></div>
-      <el-tag type="info" size="small">已选 {{ (deviceIds || []).length }} 台设备</el-tag>
-    </div>
-
-    <div v-for="item in results" :key="item.id" class="naop-card" style="margin-bottom:12px">
-      <div class="res-head">
-        <strong>{{ item.name }}</strong>
-        <el-tag :type="item.ok ? 'success' : 'danger'" size="small">{{ item.ok ? '完成' : '失败' }}</el-tag>
-        <span class="muted">{{ item.error || item.filename || '' }}</span>
+    <div class="bc-layout">
+      <div class="naop-card bc-left">
+        <div class="section-title">选择目标设备</div>
+        <div class="bc-dev-toolbar">
+          <el-checkbox v-model="checkAll" @change="toggleAll">全选可见</el-checkbox>
+          <el-tag size="small" type="info">已选 {{ selectedIds.length }} 台</el-tag>
+        </div>
+        <el-input v-model="keyword" size="small" clearable placeholder="搜索设备名 / IP" style="margin-bottom:8px" />
+        <div class="bc-device-list">
+          <el-checkbox-group v-model="selectedIds">
+            <div v-for="d in filteredDevices" :key="d.id" class="bc-device-item">
+              <el-checkbox :value="d.id">
+                <span class="bc-name">{{ d.name }}</span>
+                <span class="bc-ip">{{ d.ip }}</span>
+              </el-checkbox>
+            </div>
+          </el-checkbox-group>
+          <el-empty v-if="!filteredDevices.length" description="暂无设备" :image-size="50" />
+        </div>
       </div>
-      <div v-if="item.commands?.length" class="naop-pre" style="max-height:260px">
-        <div v-for="(c, i) in item.commands" :key="i">
-          <div style="color:#58a5f2">$ {{ c.command }}</div>
-          <div>{{ c.output || c.error || '(无输出)' }}</div>
+
+      <div class="naop-card bc-right">
+        <div class="section-title">下发命令</div>
+        <el-input v-model="commandsText" type="textarea" :rows="10"
+          placeholder="每行一条命令，例如：&#10;interface GigabitEthernet0/1&#10;description uplink-to-core&#10;no shutdown"
+          class="naop-mono" />
+        <div class="naop-muted" style="font-size:11px;margin-top:6px">以 # 或 ! 开头的行视为注释，会被忽略</div>
+        <div class="bc-options">
+          <el-checkbox v-model="saveAfter">下发后保存配置</el-checkbox>
+          <el-checkbox v-model="stopOnError">遇到失败立即中断（默认跳过失败继续）</el-checkbox>
+        </div>
+        <div class="bc-actions">
+          <el-button type="primary" :loading="running" :disabled="!selectedIds.length" @click="start">
+            下发配置
+          </el-button>
+          <el-button :disabled="running" @click="reset">重置</el-button>
         </div>
       </div>
     </div>
-    <el-empty v-if="!results.length" description="选择设备与采集事件后点击「开始执行」" />
+
+    <div class="naop-card" style="margin-top:14px">
+      <div class="section-title">
+        执行结果
+        <el-tag size="small" :type="statusType" style="margin-left:10px">{{ statusText }}</el-tag>
+      </div>
+      <div class="naop-pre" style="min-height:120px;max-height:380px">{{ output || '// 点击「下发配置」后在此输出结果…' }}</div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
-import { api, okMessage } from '@/api';
-import DeviceSelect from '@/components/DeviceSelect.vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { api } from '@/api';
 
-const deviceIds = ref([]);
-const eventId = ref(null);
-const events = ref([]);
-const results = ref([]);
-const busy = ref(false);
+const devices = ref([]);
+const selectedIds = ref([]);
+const keyword = ref('');
+const checkAll = ref(false);
+const commandsText = ref('');
+const saveAfter = ref(true);
+const stopOnError = ref(false);
+const running = ref(false);
+const statusText = ref('等待执行');
+const statusType = ref('info');
+const output = ref('');
 
-async function loadEvents() {
-  const res = await api.get('/api/events/');
-  events.value = res.events || [];
+const filteredDevices = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return kw ? devices.value.filter((d) => [d.name, d.ip].some((v) => String(v || '').toLowerCase().includes(kw))) : devices.value;
+});
+
+watch(keyword, () => { checkAll.value = false; });
+function toggleAll(val) {
+  selectedIds.value = val ? filteredDevices.value.map((d) => d.id) : [];
+}
+function println(text) {
+  output.value += (output.value ? '\n' : '') + text;
+}
+function now() {
+  return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+function reset() {
+  selectedIds.value = [];
+  commandsText.value = '';
+  saveAfter.value = true;
+  stopOnError.value = false;
+  output.value = '';
+  statusText.value = '等待执行';
+  statusType.value = 'info';
 }
 
-async function run() {
-  if (!deviceIds.value?.length || !eventId.value) return;
-  busy.value = true;
-  results.value = [];
+async function start() {
+  const cmds = commandsText.value.split('\n')
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith('#') && !s.startsWith('!'));
+  if (!selectedIds.value.length) return ElMessage.warning('请选择至少一台设备');
+  if (!cmds.length) return ElMessage.warning('请至少输入一条有效命令');
+  const ok = await ElMessageBox.confirm(
+    `即将向 ${selectedIds.value.length} 台设备下发 ${cmds.length} 条配置命令${saveAfter.value ? '并保存配置' : ''}，请确认。`,
+    '确认批量下发',
+    { confirmButtonText: '开始下发', cancelButtonText: '取消', type: 'warning' },
+  ).catch(() => false);
+  if (!ok) return;
+
+  running.value = true;
+  output.value = '';
+  statusText.value = '执行中';
+  statusType.value = 'warning';
+  println(`[${now()}] 批量配置下发开始（${selectedIds.value.length} 台设备 / ${cmds.length} 条命令）`);
+  const byId = Object.fromEntries(devices.value.map((d) => [d.id, d]));
+  let failedDevices = 0;
   try {
-    const all = await api.get('/api/devices/', { page: 1, size: 1000, all: 1 });
-    const byId = Object.fromEntries((all.devices || []).map((d) => [d.id, d]));
-    for (const id of deviceIds.value) {
-      const d = byId[id];
+    for (const id of selectedIds.value) {
+      const dev = byId[id];
+      const label = `${dev?.name || `#${id}`} (${dev?.ip || ''})`;
+      println(`\n[${now()}] ${label}`);
+      let sessionId = null;
+      let devFailed = false;
       try {
-        const res = await api.post('/api/collect/exec/', { device_id: id, event_id: eventId.value });
-        results.value.push({ id, name: d?.name || `#${id}`, ok: true, filename: res.filename, commands: res.results || [] });
+        const conn = await api.post('/api/config/connect/', { device_id: id });
+        sessionId = conn.session_id;
+        println('  ✔ 会话已建立');
+        for (const command of cmds) {
+          try {
+            const r = await api.post('/api/config/exec/', { session_id: sessionId, command });
+            if (r.error) {
+              println(`  ✕ ${command}：${r.error}`);
+              devFailed = true;
+            } else {
+              println(`  ✔ ${command}`);
+              if (r.output) println(`    ${String(r.output).trim().split('\n').join('\n    ')}`);
+            }
+          } catch (e) {
+            println(`  ✕ ${command}：${e.message}`);
+            devFailed = true;
+          }
+          if (devFailed && stopOnError.value) break;
+        }
+        if (saveAfter.value && !devFailed) {
+          try {
+            const saved = await api.post('/api/config/save/', { session_id: sessionId });
+            println(`  ✔ 配置已保存 ${saved.output ? '：' + String(saved.output).trim().slice(0, 120) : ''}`);
+          } catch (e) {
+            println(`  ⚠ 保存配置失败：${e.message}`);
+          }
+        }
       } catch (e) {
-        results.value.push({ id, name: d?.name || `#${id}`, ok: false, error: e.message });
+        println(`  ✕ 连接失败：${e.message}`);
+        devFailed = true;
+      } finally {
+        if (sessionId) {
+          try { await api.post('/api/config/disconnect/', { session_id: sessionId }); } catch { /* 忽略 */ }
+        }
       }
+      if (devFailed) failedDevices++;
+      if (devFailed && stopOnError.value) { println('已启用「遇到失败立即中断」，停止后续设备。'); break; }
     }
-    okMessage('批量执行结束');
-  } finally { busy.value = false; }
+    println(`\n[${now()}] 批量下发结束：失败 ${failedDevices} 台`);
+    statusText.value = failedDevices ? `完成（失败 ${failedDevices} 台）` : '全部完成';
+    statusType.value = failedDevices ? 'warning' : 'success';
+  } finally { running.value = false; }
 }
 
-onMounted(loadEvents);
+onMounted(async () => {
+  const res = await api.get('/api/devices/', { page: 1, size: 1000, all: 1 });
+  devices.value = res.devices || [];
+});
 </script>
 
 <style scoped>
-.res-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.muted { color: var(--naop-muted); font-size: 12px; }
+.section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.bc-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; }
+.bc-dev-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.bc-device-list { max-height: 420px; overflow: auto; border: 1px solid var(--naop-border); border-radius: 6px; padding: 4px 8px; }
+.bc-device-item { padding: 5px 0; border-bottom: 1px solid var(--naop-border); }
+.bc-device-item:last-child { border-bottom: 0; }
+.bc-name { font-weight: 500; margin-right: 8px; }
+.bc-ip { color: var(--naop-muted); font-family: Consolas, monospace; font-size: 11px; }
+.bc-options { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.bc-actions { display: flex; gap: 10px; margin-top: 16px; }
+@media (max-width: 820px) { .bc-layout { grid-template-columns: 1fr; } }
 </style>

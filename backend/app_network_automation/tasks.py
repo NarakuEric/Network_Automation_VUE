@@ -20,9 +20,13 @@ _lock_file_handle = None
 
 def _acquire_lock():
     global _lock_file_handle
+    # 桌面壳内嵌单实例服务，无需跨进程文件锁（避免残留锁文件阻止后台线程启动）
+    if os.environ.get('NAOP_EMBEDDED') == '1':
+        return True
     try:
-        _lock_file_handle = open(_LOCK_FILE_PATH, 'w')
-
+        # 以 'a+' 打开并回到文件头加锁，避免 'w' 先清空锁文件造成竞争
+        _lock_file_handle = open(_LOCK_FILE_PATH, 'a+')
+        _lock_file_handle.seek(0)
         if os.name == 'nt':
             import msvcrt
             msvcrt.locking(_lock_file_handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -45,6 +49,7 @@ def heartbeat_worker():
             devices = list(Device.objects.filter(is_managed=True, ip_address__isnull=False))
 
             if devices:
+                online_ids = []
                 with ThreadPoolExecutor(max_workers=10) as ex:
                     futures = {
                         ex.submit(_probe_device_alive, d, 2): d
@@ -54,10 +59,14 @@ def heartbeat_worker():
                         d = futures[f]
                         try:
                             if f.result():
-                                d.monitor_updated = timezone.now()
-                                d.save(update_fields=['monitor_updated'])
+                                online_ids.append(d.id)
                         except Exception:
                             pass
+                # 批量更新心跳时间，减少 SQLite 写锁竞争
+                if online_ids:
+                    Device.objects.filter(id__in=online_ids).update(
+                        monitor_updated=timezone.now(),
+                    )
         except Exception as e:
             print(f"[后台任务] 心跳探测异常: {e}")
         finally:

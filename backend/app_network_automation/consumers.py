@@ -7,7 +7,8 @@ import paramiko
 
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
-from .utils import DISABLED_ALGORITHMS_FOR_LEGACY
+from network_automation.security import verify_asgi_scope
+from .utils import DISABLED_ALGORITHMS_FOR_LEGACY, make_ssh_client
 
 
 class SshTerminalConsumer(AsyncWebsocketConsumer):
@@ -17,6 +18,9 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
     RETRY_BASE_DELAY = 1.
 
     async def connect(self):
+        if not verify_asgi_scope(self.scope):
+            await self.close(code=4003)
+            return
         self.device_id = self.scope['url_route']['kwargs']['device_id']
         self.ssh = None
         self.channel = None
@@ -73,8 +77,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
         last_err = None
 
         for attempt in range(self.CONNECT_RETRIES + 1):
-            client = paramiko.SSHClient()
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client = make_ssh_client()
             try:
                 client.connect(
                     hostname=d.ip_address,

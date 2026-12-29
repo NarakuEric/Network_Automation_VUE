@@ -1,7 +1,7 @@
 <template>
   <div>
     <h2 class="page-title">SNMP 测试</h2>
-    <p class="page-desc">SNMP v1/v2c/v3 探测工具（依赖本机 net-snmp 命令行；OID 字典在「信息数据管理」中维护）</p>
+    <p class="page-desc">SNMP v1/v2c/v3 探测工具（v1/v2c 内置纯 Python 实现；v3 需本机安装 net-snmp；OID 字典在「信息数据管理」中维护）</p>
 
     <div class="naop-card" style="margin-bottom:14px">
       <div class="naop-toolbar">
@@ -37,12 +37,14 @@
         </el-select>
         <el-button type="primary" :loading="busy" @click="run">查询</el-button>
       </div>
-      <div v-if="result" class="naop-pre" style="min-height:200px">
+      <div v-if="result?.error" class="naop-pre snmp-error">{{ result.error }}</div>
+      <div v-else-if="result" class="naop-pre" style="min-height:200px">
         <div v-if="result.results">
           <div v-for="(r, i) in result.results" :key="i">{{ r.oid }} = {{ r.type }}: {{ r.value }}</div>
         </div>
         <div v-else>{{ result.oid || '' }} = {{ result.type || '' }}: {{ result.value }}</div>
       </div>
+      <div v-if="result?.elapsed != null" class="snmp-elapsed">耗时 {{ result.elapsed }} ms</div>
       <el-empty v-else description="选择或输入目标与 OID 后点击查询" />
     </div>
   </div>
@@ -62,8 +64,8 @@ async function run() {
   busy.value = true;
   try {
     result.value = await api.post('/api/snmp/get/', form);
-  } catch (e) {
-    result.value = { value: `[查询失败] ${e.message}` };
+  } catch {
+    result.value = { error: '查询失败，请检查目标地址、团体名与 OID 或查看通知' };
   } finally { busy.value = false; }
 }
 
@@ -77,4 +79,6 @@ onMounted(async () => {
 
 <style scoped>
 .field-label { color: var(--naop-muted); font-size: 12px; }
+.snmp-error { min-height: 120px; color: var(--naop-danger, #ef4444); }
+.snmp-elapsed { margin-top: 8px; font-size: 12px; color: var(--naop-muted); }
 </style>

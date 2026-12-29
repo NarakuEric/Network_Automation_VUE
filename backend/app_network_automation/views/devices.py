@@ -1,110 +1,27 @@
-import csv
-import hashlib
-import io
 import ipaddress
 import json
 import re
 import socket
-import threading
-import time
-import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import timedelta
-from pathlib import Path
-from decimal import Decimal, InvalidOperation
 import logging
 logger = logging.getLogger(__name__)
-from django.conf import settings
-from django.db import IntegrityError
-from django.db.models import Q
+from django.db import IntegrityError, transaction
 from django.db import connection
 from django.http import JsonResponse
-from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
+    Device, DevicePort, BackupRecord, IPRecord,
 )
 from ..utils import (
     collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
-    backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
-    build_topology,
     classify_connect_error,
-    collect_lldp_neighbors,
-    collect_aggregations,
-    collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
+    invalidate_topology_cache,
+    close_config_session,
+    _CONFIG_SESSIONS,
+    _SESSION_LOCK,
 )
-ALLOWED_NETMIKO_TYPES = {
-    '',
-    'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
-    'huawei', 'huawei_vrp', 'huawei_vrp8', 'huawei_vrpv8',
-    'juniper_junos',
-    'hp_comware', 'h3c_comware',
-    'linux', 'linux_ssh',
-}
-VALID_IP_STATUS = ('used', 'free', 'reserved', 'conflict')
-_METRIC_FAIL_STATE = {}
-_METRIC_FAIL_LOCK = threading.Lock()
-_METRIC_FAIL_THRESHOLD = 3
-_METRIC_SKIP_SECONDS = 1800
-_DEVICE_SORT_MAP = {
-    'ip': 'ip_address',
-    'name': 'name',
-    'type': 'device_category',
-    'vendor': 'vendor',
-    'model': 'model',
-    'serial': 'serial_number',
-    'os': 'os_type',
-    'version': 'os_version',
-    'user': 'username',
-    'status': 'status',
-
-    'cpu': 'cpu_usage',
-    'mem': 'mem_usage',
-    'temp': 'temperature',
-    'fan': 'fan_status',
-    'power': 'power_status',
-    'uptime': 'uptime',
-
-    'asset_code': 'asset_code',
-    'lifecycle': 'lifecycle',
-    'warranty': 'warranty_until',
-    'purchase': 'purchase_date',
-    'owner': 'owner',
-    'department': 'department',
-    'supplier': 'supplier',
-    'price': 'price',
-}
-_TOPO_TASKS = {}  # task_id -> {status, started, finished, error, result}
-_TOPO_TASKS_LOCK = threading.Lock()
-_TOPO_TASK_TTL = 600
-_PORT_EXTRA_KEYS = {
-    'members', 'lag_mode',
-    'stack_group', 'stack_member', 'stack_priority',
-}
-_COLLECT_LOCKS = {}
-_COLLECT_LOCKS_GUARD = threading.Lock()
-
-
 @require_http_methods(['GET'])
 def api_device_list(request):
     from .common import _apply_device_sort, _managed_devices, device_to_dict
@@ -115,7 +32,18 @@ def api_device_list(request):
         order = 'asc'
 
     qs = Device.objects.all() if include_all else _managed_devices()
+    kw = (request.GET.get('q') or '').strip()
+    if kw:
+        from django.db.models import Q
+        qs = qs.filter(
+            Q(name__icontains=kw) | Q(ip_address__icontains=kw) |
+            Q(vendor__icontains=kw) | Q(model__icontains=kw),
+        )
     items_all = _apply_device_sort(qs, sort_field, order)
+    status_filter = (request.GET.get('status') or '').strip().lower()
+    if status_filter in ('online', 'alarm', 'offline'):
+        from .common import _compute_device_status
+        items_all = [d for d in items_all if _compute_device_status(d)[0] == status_filter]
     total = len(items_all)
 
     try:
@@ -136,7 +64,23 @@ def api_device_list(request):
     })
 
 
-@csrf_exempt
+def _close_device_sessions(device_id):
+    """设备删除或 IP 变更时释放遗留的 SSH 配置会话。"""
+    with _SESSION_LOCK:
+        sids = [
+            sid for sid, s in _CONFIG_SESSIONS.items()
+            if s.get('device_id') == device_id
+        ]
+    for sid in sids:
+        close_config_session(sid)
+
+
+def _sanitize_device_name(name):
+    """约束设备名称，避免路径分隔符或控制字符进入备份文件名。"""
+    clean = re.sub(r'[\\/:*?"<>|\r\n\t\x00-\x1f]', '_', str(name or '').strip())
+    return clean.strip(' .')[:100] or 'device'
+
+
 @require_http_methods(['POST'])
 def api_device_add(request):
     from .common import _guess_device_category, device_to_dict
@@ -155,6 +99,11 @@ def api_device_add(request):
 
     if not all([ip, username, password, port_str]):
         return JsonResponse({'ok': False, 'error': 'IP、用户名、密码、端口均为必填'}, status=400)
+
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return JsonResponse({'ok': False, 'error': '管理 IP 格式无效'}, status=400)
 
     valid_categories = [c[0] for c in Device.DEVICE_CATEGORIES]
     if category and category != 'auto' and category not in valid_categories:
@@ -183,8 +132,10 @@ def api_device_add(request):
 
     if category == 'auto' or not category:
         category = _guess_device_category(info)
+    if category not in valid_categories:
+        category = 'switch'
 
-    name = info.get('hostname') or f'device-{ip.split(".")[-1]}'
+    name = _sanitize_device_name(info.get('hostname') or f'device-{ip.split(".")[-1]}')
     metrics = info.get('metrics') or {}
 
     device = Device(
@@ -210,27 +161,26 @@ def api_device_add(request):
     )
     device.password = password
     try:
-        device.save()
+        with transaction.atomic():
+            device.save()
     except IntegrityError:
         return JsonResponse(
             {'ok': False, 'error': f'IP {ip} 已存在（可能刚被其他用户添加）'},
             status=400,
         )
+    invalidate_topology_cache()
 
     return JsonResponse({'ok': True, 'device': device_to_dict(device)})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_device_update(request, device_id):
     """
     POST /api/devices/<id>/update/
 
-    编辑设备信息。**不允许修改 IP 地址**，只能修改：
-        - 设备类型 device_category
-        - 用户名 username
-        - 密码 password
-        - 端口 port
+    编辑设备信息，可修改 IP、设备类型、用户名、密码与端口。
+    修改 IP 会在同一事务中同步端口邻居文本与 IP 台账关联，并释放旧 SSH 会话、
+    失效拓扑缓存。
 
     密码规则：
         - 前端传了非空 password → 更新密码
@@ -268,6 +218,10 @@ def api_device_update(request, device_id):
         return JsonResponse({'ok': False, 'error': '必填字段不能为空'}, status=400)
 
     if new_ip and new_ip != device.ip_address:
+        try:
+            ipaddress.ip_address(new_ip)
+        except ValueError:
+            return JsonResponse({'ok': False, 'error': '管理 IP 格式无效'}, status=400)
         if Device.objects.filter(ip_address=new_ip).exclude(id=device.id).exists():
             return JsonResponse({'ok': False, 'error': f'IP {new_ip} 已被其他设备占用'}, status=400)
 
@@ -288,7 +242,9 @@ def api_device_update(request, device_id):
 
     update_fields = ['device_category', 'username', 'port']
 
-    if new_ip and new_ip != device.ip_address:
+    old_ip = device.ip_address
+    ip_changed = bool(new_ip and new_ip != old_ip)
+    if ip_changed:
         device.ip_address = new_ip
         update_fields.append('ip_address')
 
@@ -296,12 +252,26 @@ def api_device_update(request, device_id):
         device.password = password
         update_fields.append('password_enc')
 
-    device.save(update_fields=update_fields)
+    try:
+        with transaction.atomic():
+            device.save(update_fields=update_fields)
+            if ip_changed:
+                DevicePort.objects.filter(peer_device_text=old_ip).update(
+                    peer_device_text=new_ip,
+                )
+                IPRecord.objects.filter(ip=old_ip, device_id__isnull=True).update(
+                    device=device,
+                )
+    except IntegrityError:
+        return JsonResponse({'ok': False, 'error': f'IP {new_ip} 已被其他设备占用'}, status=400)
+
+    if ip_changed:
+        _close_device_sessions(device.id)
+        invalidate_topology_cache()
 
     return JsonResponse({'ok': True, 'device': device_to_dict(device)})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_device_delete(request):
     from .backup import _delete_backup_file
@@ -314,14 +284,18 @@ def api_device_delete(request):
     if not isinstance(ids, list) or not ids:
         return JsonResponse({'ok': False, 'error': '未指定要删除的设备'}, status=400)
 
-    devices = Device.objects.filter(id__in=ids)
-    for b in BackupRecord.objects.filter(device__in=devices):
+    devices = list(Device.objects.filter(id__in=ids))
+    device_ids = [d.id for d in devices]
+    for b in BackupRecord.objects.filter(device_id__in=device_ids):
         _delete_backup_file(b)
-    deleted, _ = devices.delete()
+    with transaction.atomic():
+        deleted, _ = Device.objects.filter(id__in=device_ids).delete()
+    for did in device_ids:
+        _close_device_sessions(did)
+    invalidate_topology_cache()
     return JsonResponse({'ok': True, 'deleted': deleted})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_device_collect(request, device_id):
     from .common import device_to_dict
@@ -367,7 +341,6 @@ def api_device_collect(request, device_id):
     return JsonResponse({'ok': True, 'device': device_to_dict(device)})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_device_scan(request):
     try:
@@ -519,26 +492,28 @@ def api_device_status_list(request):
     return JsonResponse({'ok': True, 'devices': result})
 
 
-def api_device_status_stream(request):
+@require_http_methods(['GET'])
+async def api_device_status_stream(request):
+    import asyncio
+    from asgiref.sync import sync_to_async
+    from channels.db import database_sync_to_async
     from .common import _compute_device_status, _managed_devices
-    def event_stream():
+
+    def _snapshot():
+        qs = _managed_devices().order_by('id')
+        return [{'id': d.id, 'status': _compute_device_status(d)[0]} for d in qs]
+
+    async def event_stream():
         try:
-            while True:
+            while not await request.is_disconnected():
                 try:
-                    qs = _managed_devices().order_by('id')
-                    devices = [{'id': d.id, 'status': _compute_device_status(d)[0]} for d in qs]
+                    devices = await database_sync_to_async(_snapshot)()
                     yield f"data: {json.dumps({'ok': True, 'devices': devices})}\n\n"
                 except Exception as e:
                     yield f"data: {json.dumps({'ok': False, 'error': str(e)})}\n\n"
-
-                time.sleep(5)
-
-        except GeneratorExit:
-            pass
-        except Exception as e:
-            print(f"[SSE] 推送异常: {e}")
+                await asyncio.sleep(5)
         finally:
-            connection.close()
+            await sync_to_async(connection.close)()
 
     response = StreamingHttpResponse(event_stream(), content_type='text/event-stream')
     response['Cache-Control'] = 'no-cache'
@@ -556,10 +531,26 @@ def api_device_detail(request, device_id):
 
     status, updated = _compute_device_status(d)
 
+    reasons = []
+    if status == 'offline':
+        reasons.append('超过 150 秒未收到监控心跳')
+    else:
+        if d.cpu_usage is not None and d.cpu_usage >= 80:
+            reasons.append(f'CPU 使用率偏高（{d.cpu_usage}%）')
+        if d.mem_usage is not None and d.mem_usage >= 90:
+            reasons.append(f'内存使用率偏高（{d.mem_usage}%）')
+        if d.temperature is not None and d.temperature >= 70:
+            reasons.append(f'温度过高（{d.temperature}°C）')
+        if d.fan_status == 'err':
+            reasons.append('风扇异常')
+        if d.power_status == 'err':
+            reasons.append('电源异常')
+
     device_info = {
         'id': d.id,
         'name': d.name,
         'ip': d.ip_address or '',
+        'port': d.port or 22,
         'type': d.device_category,
         'vendor': d.vendor or '',
         'model': d.model or '',
@@ -568,6 +559,7 @@ def api_device_detail(request, device_id):
         'version': d.os_version or '',
         'uptime': d.uptime or '',
         'status': status,
+        'statusReason': '；'.join(reasons) if reasons else '运行正常',
         'monitor_updated': updated,
         'is_managed': d.is_managed,
     }
@@ -580,25 +572,39 @@ def api_device_detail(request, device_id):
         'power': d.power_status or '',
     }
 
-    ports_qs = (DevicePort.objects.filter(device=d)
-                .select_related('peer_device')
-                .order_by('name')[:30])
+    all_ports = list(DevicePort.objects.filter(device=d).select_related('peer_device').order_by('name'))
+    port_stats = {'total': len(all_ports), 'up': 0, 'down': 0, 'other': 0}
+    for p in all_ports:
+        if p.status == 'up':
+            port_stats['up'] += 1
+        elif p.status == 'down':
+            port_stats['down'] += 1
+        else:
+            port_stats['other'] += 1
+
     ports = []
-    for p in ports_qs:
+    for p in all_ports[:40]:
         ports.append({
             'id': p.id,
             'name': p.name,
             'portType': p.port_type,
             'speed': p.speed,
+            'description': p.description,
             'status': p.status,
             'statusLabel': p.get_status_display(),
-            'peerDeviceName': p.peer_device.name if p.peer_device else '',
+            'peerDeviceName': p.peer_device.name if p.peer_device else p.peer_device_text,
             'peerPort': p.peer_port,
         })
 
+    peer_status = {
+        pid: _compute_device_status(pd)[0]
+        for pid, pd in ((x.peer_device_id, x.peer_device) for x in all_ports if x.peer_device)
+    }
     neighbors = []
     seen = set()
-    for p in DevicePort.objects.filter(device=d).exclude(peer_device=None).select_related('peer_device'):
+    for p in all_ports:
+        if not p.peer_device:
+            continue
         key = (p.peer_device_id, p.peer_port)
         if key in seen:
             continue
@@ -607,6 +613,7 @@ def api_device_detail(request, device_id):
             'peerDeviceId': p.peer_device_id,
             'peerDeviceName': p.peer_device.name,
             'peerDeviceIp': p.peer_device.ip_address or '',
+            'peerStatus': peer_status.get(p.peer_device_id, 'unknown'),
             'localPort': p.name,
             'remotePort': p.peer_port,
         })
@@ -618,5 +625,7 @@ def api_device_detail(request, device_id):
         'device': device_info,
         'metrics': metrics,
         'ports': ports,
+        'portTotal': port_stats['total'],
+        'portStats': port_stats,
         'neighbors': neighbors,
     })

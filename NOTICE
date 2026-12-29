@@ -1,0 +1,18 @@
+Network Automation
+Copyright (c) 2026 Caigou
+许可协议：CC BY-NC-SA 4.0（免费公开源码 · 禁止商用）
+
+原作者 / Author：Caigou
+GitHub 官方账号：NarakuEric
+官方仓库：NarakuEric/Network_Automation_VUE
+官方论坛：https://www.emulatedlab.com/forum.php
+联系 QQ：1603642770
+
+如何识别官方发布版：
+1. 安装包（免安装便携版与 NSIS 安装版）只在官方仓库 Releases 页面发布，
+   EXE 文件属性含原作者与版权信息。
+2. 官方更新源在编译期固化，第三方改配置无法伪装成官方源。
+3. 更新清单由原作者 Ed25519 私钥签名（keyId: caigou-2026-12），公钥内置于
+   应用；验签不通过不会自动安装。
+
+第三方 fork / 二次分发 / 改名版本不得声称为官方发布版，也不得伪装官方更新源。

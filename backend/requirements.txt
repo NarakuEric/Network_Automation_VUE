@@ -1,6 +1,4 @@
 Django==6.1.1
-djangorestframework==3.18.3
-django-cors-headers==4.9.0
 channels==4.3.2
 daphne==4.2.3
 netmiko==4.8.0
@@ -8,7 +6,5 @@ paramiko==4.0.0
 cryptography==50.0.1
 textfsm==2.1.0
 ntc-templates==9.3.0
-requests==2.34.2
-PyYAML==6.0.3
-tenacity==9.1.4
-ujson==6.0.0
+pyflakes==4.1.0
+pytest==9.2.0

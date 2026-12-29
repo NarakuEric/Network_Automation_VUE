@@ -1,5 +1,5 @@
 /**
- * 把当前构建的双 exe 与签名清单上传到 GitHub Release。
+ * 把当前构建的安装版 exe 与签名清单上传到 GitHub Release。
  *   npm run publish:github
  * 需要 update-source.json 配置 githubRepo，并已登录 gh CLI 或在
  * ~/network-automation-vue-signing/github-token.txt 放置带 repo 权限的 token。
@@ -20,7 +20,6 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'updates', 'latest.j
 const tag = `v${manifest.version}`;
 const assets = [
   path.join(root, 'release', manifest.files.setup.fileName),
-  path.join(root, 'release', manifest.files.portable.fileName),
   path.join(root, 'updates', 'latest.json'),
 ];
 for (const a of assets) {
@@ -64,7 +63,8 @@ if (probe.status === 0) {
     console.log(`[publish] ${name}: ${(r.stdout || '').slice(0, 160)}`);
   }
   console.log(`\n[publish] 完成：https://github.com/${repo}/releases/tag/${tag}`);
-  process.exit(0);
 }
-if (result.status !== 0) process.exit(result.status || 1);
-console.log(`\n[publish] 完成：https://github.com/${repo}/releases/tag/${tag}`);
+if (result) {
+  if (result.status !== 0) process.exit(result.status || 1);
+  console.log(`\n[publish] 完成：https://github.com/${repo}/releases/tag/${tag}`);
+}

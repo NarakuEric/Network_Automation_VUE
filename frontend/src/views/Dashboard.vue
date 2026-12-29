@@ -1,7 +1,14 @@
 <template>
   <div>
-    <h2 class="page-title">仪表盘</h2>
-    <p class="page-desc">设备状态概览、厂商分布与性能告警（每 30 秒自动刷新）</p>
+    <div class="dash-head">
+      <div>
+        <h2 class="page-title">仪表盘</h2>
+        <p class="page-desc">设备状态概览、厂商分布与性能告警（每 30 秒自动刷新）</p>
+      </div>
+      <el-button :loading="exporting" @click="exportReport">
+        <el-icon><Download /></el-icon><span>导出巡检报告</span>
+      </el-button>
+    </div>
 
     <div class="stat-grid">
       <div class="stat-card"><div class="label">纳管设备总数</div><div class="value">{{ agg.total || 0 }}</div></div>
@@ -42,15 +49,28 @@
 
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { ElMessage } from 'element-plus';
+import { saveAs } from 'file-saver';
 import { api } from '@/api';
 import EChart from '@/components/EChart.vue';
+
+const exporting = ref(false);
+async function exportReport() {
+  exporting.value = true;
+  try {
+    const res = await api.get('/api/report/inspection/');
+    saveAs(new Blob([res.markdown], { type: 'text/markdown;charset=utf-8' }), res.filename || '巡检报告.md');
+    ElMessage.success('巡检报告已导出');
+  } catch { /* 错误由拦截器统一提示 */ }
+  finally { exporting.value = false; }
+}
 
 const agg = ref({ by_status: {}, by_vendor: {}, by_type: {} });
 const top5 = ref([]);
 const alarms = ref([]);
 let timer = null;
 
-const TYPES = { router: '路由器', switch: '交换机', firewall: '防火墙', ac: 'AC', ap: 'AP', server: '服务器', terminal: '终端' };
+const TYPES = { router: '路由器', switch: '交换机', firewall: '防火墙', ac: '无线控制器', server: '服务器' };
 
 async function load() {
   const [s, m] = await Promise.all([
@@ -82,7 +102,7 @@ const statusOption = computed(() => {
 const vendorOption = computed(() => {
   const byVendor = agg.value.by_vendor || {};
   const vendors = Object.keys(byVendor).sort((a, b) => byVendor[b].total - byVendor[a].total);
-  const keys = ['router', 'switch', 'firewall', 'ac'];
+  const keys = ['router', 'switch', 'firewall', 'ac', 'server'];
   return {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     legend: { bottom: 0 },
@@ -92,7 +112,7 @@ const vendorOption = computed(() => {
     series: keys.map((k, i) => ({
       name: TYPES[k] || k, type: 'bar', stack: 'total',
       data: vendors.map((v) => byVendor[v]?.[k] || 0),
-      itemStyle: { color: ['#409eff', '#67c23a', '#e6a23c', '#f56c6c'][i] },
+      itemStyle: { color: ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399'][i] },
     })),
   };
 });
@@ -116,4 +136,6 @@ onBeforeUnmount(() => clearInterval(timer));
 <style scoped>
 .section-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 .mr { margin-right: 6px; }
+.dash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.dash-head .el-button .el-icon + span { margin-left: 5px; }
 </style>

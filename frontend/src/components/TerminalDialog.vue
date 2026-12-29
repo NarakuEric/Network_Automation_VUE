@@ -1,21 +1,102 @@
 <template>
-  <el-dialog
-    v-model="store.terminal.visible"
-    :title="`Web SSH 终端 · ${store.terminal.device?.name || ''} (${store.terminal.device?.ip || store.terminal.device?.ip_address || ''})`"
-    width="900px"
-    top="5vh"
-    destroy-on-close
-    @closed="close"
-  >
-    <div ref="termEl" class="term-box"></div>
-    <template #footer>
-      <el-button @click="close">关闭连接</el-button>
-    </template>
-  </el-dialog>
+  <!-- 全局终端窗口：跨页面常驻，最小化后收为右下角悬浮胶囊 -->
+  <div v-if="store.terminal.visible" class="term-mask" @click.self="store.minimizeTerminal()">
+    <div class="term-modal" :class="{ fullscreen: store.terminal.fullscreen }">
+      <div class="term-header">
+        <div class="term-tabs">
+          <div v-for="s in store.terminal.sessions" :key="s.id"
+            class="term-tab" :class="{ active: s.id === store.terminal.activeId }"
+            @click="store.setActiveSession(s.id)">
+            <span class="term-tab-dot" />
+            <span class="term-tab-name">{{ s.device.name || s.device.ip || s.device.ip_address || s.key }}</span>
+            <button type="button" class="term-tab-close" title="关闭会话" @click.stop="closeSession(s.id)">×</button>
+          </div>
+        </div>
+        <div class="term-header-right">
+          <button type="button" class="term-icon-btn" :class="{ on: sidebarOpen }" title="快捷命令" @click="toggleSidebar">
+            <el-icon :size="15"><Collection /></el-icon>
+          </button>
+          <button type="button" class="term-icon-btn" title="搜索输出" @click="searchOpen = !searchOpen">
+            <el-icon :size="15"><Search /></el-icon>
+          </button>
+          <button type="button" class="term-icon-btn" :class="{ on: settingsOpen }" title="终端设置" @click="settingsOpen = !settingsOpen">
+            <el-icon :size="15"><Setting /></el-icon>
+          </button>
+          <button type="button" class="term-icon-btn" title="最小化到胶囊" @click="store.minimizeTerminal()">
+            <el-icon :size="15"><Minus /></el-icon>
+          </button>
+          <button type="button" class="term-icon-btn" :title="store.terminal.fullscreen ? '退出全屏' : '全屏'" @click="store.terminal.fullscreen = !store.terminal.fullscreen">
+            <el-icon :size="15"><component :is="store.terminal.fullscreen ? 'Aim' : 'FullScreen'" /></el-icon>
+          </button>
+          <button type="button" class="term-icon-btn danger" title="关闭全部终端" @click="store.closeTerminal()">
+            <el-icon :size="15"><Close /></el-icon>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="searchOpen" class="term-search-bar">
+        <el-input v-model="searchText" size="small" clearable placeholder="在输出中查找…"
+          style="width:260px" @input="doSearch" @keyup.enter="doSearch(true)">
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-button size="small" @click="findPrev">上一个</el-button>
+        <el-button size="small" @click="findNext">下一个</el-button>
+        <el-button size="small" text @click="clearSearch">关闭</el-button>
+      </div>
+
+      <div v-if="settingsOpen" class="term-settings">
+        <div class="ts-row">
+          <span>配色主题</span>
+          <el-select v-model="store.terminal.theme" size="small" style="width:160px" @change="applyAppearance">
+            <el-option label="跟随系统" value="auto" />
+            <el-option v-for="(t, k) in THEMES" :key="k" :label="t.label" :value="k" />
+          </el-select>
+        </div>
+        <div class="ts-row">
+          <span>字号大小</span>
+          <el-slider v-model="store.terminal.fontSize" :min="10" :max="24" style="width:180px" @change="applyAppearance" />
+          <b class="ts-size">{{ store.terminal.fontSize }}px</b>
+        </div>
+      </div>
+
+      <div class="term-body">
+        <div class="term-stage" ref="stageEl">
+          <div v-for="s in store.terminal.sessions" :key="s.id"
+            v-show="s.id === store.terminal.activeId"
+            :ref="(el) => setContainer(s.id, el)"
+            class="term-instance" />
+        </div>
+        <aside v-if="sidebarOpen" class="term-sidebar">
+          <div class="term-sidebar-head">
+            <span>快捷命令</span>
+            <el-button text size="small" @click="loadCommands(true)">刷新</el-button>
+          </div>
+          <div class="term-sidebar-list">
+            <el-empty v-if="!snippets.length" description="暂无适用命令" :image-size="48" />
+            <button v-for="(c, i) in snippets" :key="i" type="button" class="term-snippet"
+              :title="c.description || c.command" @click="runSnippet(c.command)">
+              {{ c.name }}
+            </button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右下角悬浮胶囊：终端缩小化的体现，切到任何页面都存在 -->
+  <div v-if="store.terminal.sessions.length && !store.terminal.visible" class="term-floating-pill"
+    title="点击恢复 SSH 终端" @click="store.restoreTerminal()">
+    <span class="pill-icon"><el-icon :size="14"><Monitor /></el-icon></span>
+    <span class="pill-text">SSH · {{ activeDeviceName }}</span>
+    <span class="pill-badge">{{ store.terminal.sessions.length }}</span>
+    <button type="button" class="pill-close" title="关闭全部终端" @click.stop="store.closeTerminal()">×</button>
+  </div>
 </template>
 
 <script setup>
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { Close, Collection, Monitor, Search, Setting } from '@element-plus/icons-vue';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -23,50 +104,387 @@ import { api } from '@/api';
 import { useAppStore } from '@/store/app';
 
 const store = useAppStore();
-const termEl = ref(null);
-let term = null;
-let ws = null;
-let fit = null;
+const THEMES = {
+  dark: { label: 'Dark', bg: '#020617', fg: '#cbd5e1', cursor: '#4ade80', selection: '#334155', red: '#f87171', green: '#4ade80', yellow: '#fbbf24', blue: '#60a5fa', magenta: '#c084fc', cyan: '#22d3ee' },
+  light: { label: 'Light', bg: '#ffffff', fg: '#1e293b', cursor: '#000000', selection: '#b3d4fc', red: '#dc2626', green: '#16a34a', yellow: '#d97706', blue: '#2563eb', magenta: '#9333ea', cyan: '#0891b2' },
+  solarized: { label: 'Solarized', bg: '#002b36', fg: '#839496', cursor: '#93a1a1', selection: '#073642', red: '#dc322f', green: '#859900', yellow: '#b58900', blue: '#268bd2', magenta: '#d33682', cyan: '#2aa198' },
+  matrix: { label: 'Matrix', bg: '#000000', fg: '#00ff00', cursor: '#00ff00', selection: '#003300', red: '#ff5555', green: '#55ff55', yellow: '#ffff55', blue: '#5555ff', magenta: '#ff55ff', cyan: '#55ffff' },
+  dracula: { label: 'Dracula', bg: '#282a36', fg: '#f8f8f2', cursor: '#f8f8f2', selection: '#44475a', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd' },
+  monokai: { label: 'Monokai', bg: '#272822', fg: '#f8f8f2', cursor: '#f8f8f0', selection: '#49483e', red: '#f92672', green: '#a6e22e', yellow: '#e6db74', blue: '#66d9ef', magenta: '#ae81ff', cyan: '#66d9ef' },
+  nord: { label: 'Nord', bg: '#2e3440', fg: '#d8dee9', cursor: '#d8dee9', selection: '#4c566a', red: '#bf616a', green: '#a3be8c', yellow: '#ebcb8b', blue: '#81a1c1', magenta: '#b48ead', cyan: '#8fbcbb' },
+  github: { label: 'GitHub Light', bg: '#ffffff', fg: '#24292e', cursor: '#24292e', selection: '#0366d625', red: '#d73a49', green: '#28a745', yellow: '#b08800', blue: '#0366d6', magenta: '#6f42c1', cyan: '#005cc5' },
+};
+const ANSI = { red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', blue: '\x1b[34m', magenta: '\x1b[35m', bold: '\x1b[1m', reset: '\x1b[0m' };
+const DANGER_CMDS = ['reload', 'reboot', 'erase', 'format', 'delete', 'reset saved-configuration', 'undo startup'];
 
-function close() {
-  if (ws) { try { ws.close(); } catch (_) {} ws = null; }
-  store.closeTerminal();
+const stageEl = ref(null);
+const sidebarOpen = ref(false);
+const settingsOpen = ref(false);
+const searchOpen = ref(false);
+const searchText = ref('');
+const allCommands = ref([]);
+const commandsLoaded = ref(false);
+
+const containers = new Map();
+const instances = new Map();
+
+const activeDeviceName = computed(() => {
+  const s = store.terminal.sessions.find((x) => x.id === store.terminal.activeId) || store.terminal.sessions[0];
+  return s?.device?.name || s?.device?.ip || s?.device?.ip_address || 'SSH 终端';
+});
+const snippets = computed(() => {
+  const s = store.terminal.sessions.find((x) => x.id === store.terminal.activeId);
+  const vendor = String(s?.device?.vendor || '').toLowerCase().trim();
+  if (!vendor) return allCommands.value;
+  const matched = allCommands.value.filter((c) => !c.vendor || String(c.vendor).toLowerCase().trim() === vendor);
+  return matched.length ? matched : allCommands.value;
+});
+
+function effectiveTheme() {
+  if (store.terminal.theme === 'auto') return store.theme === 'dark' ? THEMES.dark : THEMES.light;
+  return THEMES[store.terminal.theme] || THEMES.dark;
+}
+function themeOptions() {
+  const t = effectiveTheme();
+  return {
+    background: t.bg, foreground: t.fg, cursor: t.cursor,
+    selectionBackground: t.selection, red: t.red, green: t.green,
+    yellow: t.yellow, blue: t.blue, magenta: t.magenta, cyan: t.cyan,
+  };
 }
 
-watch(() => store.terminal.visible, async (visible) => {
-  if (!visible) { close(); return; }
-  await nextTick();
-  term?.dispose();
-  term = new Terminal({
-    cursorBlink: true,
-    fontSize: 13,
-    fontFamily: 'Consolas, "Courier New", monospace',
-    theme: { background: '#0d1117', foreground: '#c9d1d9' },
-  });
-  fit = new FitAddon();
-  term.loadAddon(fit);
-  term.loadAddon(new SearchAddon());
-  term.open(termEl.value);
-  fit.fit();
-  const device = store.terminal.device;
-  const ip = device?.ip || device?.ip_address || '';
-  const id = ip || device?.id;
-  if (!id) return;
-  ws = new WebSocket(api.wsUrl(`/ws/ssh/${id}/`));
-  ws.onopen = () => {
-    term.writeln(`\r\n[已连接] ${device.name || id} (${ip || id})\r\n`);
-    term.focus();
+function highlightOutput(text) {
+  if (!text) return '';
+  const tokens = [];
+  let html = String(text).replace(/\x1b\[[0-9;]*m/g, (m) => { tokens.push(m); return `@@T${tokens.length - 1}@@`; });
+  const mark = (re, ansi) => {
+    html = html.replace(re, (m) => { tokens.push(ansi + m + ANSI.reset); return `@@T${tokens.length - 1}@@`; });
   };
-  ws.onmessage = (e) => term.write(e.data);
-  ws.onclose = () => term.writeln('\r\n[连接已关闭]\r\n');
-  ws.onerror = () => term.writeln('\r\n[WebSocket 连接失败]\r\n');
-  term.onData((data) => { if (ws?.readyState === WebSocket.OPEN) ws.send(data); });
-  term.onResize(({ cols, rows }) => {
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+  mark(/(<[^>\r\n]+>|\[[^\]\r\n]+\])/g, ANSI.bold + ANSI.cyan);
+  mark(/\b((?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?)\b/g, ANSI.green);
+  mark(/\b((?:GigabitEthernet|GE|XGE|TenGigabitEthernet|Te|TwentyFiveGigE|FortyGigabitEthernet|Fo|HundredGigE|Hu|FastEthernet|Fa|Ethernet|Eth|Vlanif|Vlan|Loopback|Lo|Port-channel|Po|Eth-Trunk|Tunnel|Tu|Vbdif|MEth|M-Ethernet|MgmtEth|Cell)[0-9\/\.\-:]*)\b/gi, ANSI.yellow);
+  mark(/\b(display|show|configure terminal|configure|interface|ip address|sysname|undo|no|shutdown|quit|exit|save|commit|ping|tracert|traceroute)\b/gi, ANSI.magenta + ANSI.bold);
+  mark(/\b(OSPF|BGP|EIGRP|RIP|IS-IS|ISIS|TCP|UDP|ICMP|VRRP|LACP|STP|RSTP|MSTP|LLDP|SNMP|SSH|Telnet|DHCP|DNS|ARP)\b/gi, ANSI.blue);
+  mark(/\b(Error|Failed|Fail|Timeout|Unrecognized|invalid|Incomplete|Ambiguous|deny|denied|ERR|down|DOWN)\b/g, ANSI.red + ANSI.bold);
+  return html.replace(/@@T(\d+)@@/g, (_, idx) => tokens[Number(idx)]);
+}
+
+function setContainer(id, el) {
+  if (el) containers.set(id, el);
+  else containers.delete(id);
+}
+
+function connectWs(inst) {
+  if (!inst || inst.destroyed) return;
+  const key = inst.session.key;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  let url;
+  try {
+    url = api.wsUrl(`/ws/ssh/${key}/`);
+  } catch {
+    url = `${proto}://${location.host}/ws/ssh/${key}/`;
+  }
+  const ws = new WebSocket(url);
+  inst.ws = ws;
+  ws.onopen = () => {
+    inst.reconnect = 0;
+    ws.send(JSON.stringify({ type: 'resize', cols: inst.term.cols, rows: inst.term.rows }));
+  };
+  ws.onmessage = (e) => {
+    const text = String(e.data || '');
+    if (text.includes('认证失败') || text.includes('连接失败')) inst.authFailed = true;
+    inst.term.write(highlightOutput(text));
+  };
+  ws.onclose = (e) => {
+    if (inst.destroyed) return;
+    if (!store.terminal.visible) {
+      // 最小化期间断线：标记待恢复，重新展开时重建连接
+      inst.needsReconnect = true;
+      return;
+    }
+    if (inst.authFailed || e.code === 4001 || e.code === 4002 || e.code === 4003) return;
+    if (inst.reconnect < 3) {
+      inst.reconnect += 1;
+      inst.term.write(`\r\n\x1b[33m[网络波动，正在重连... 第 ${inst.reconnect}/3 次]\x1b[0m\r\n`);
+      setTimeout(() => connectWs(inst), 2000);
+    } else {
+      inst.term.write('\r\n\x1b[31m[连接已断开，请重新打开终端]\x1b[0m\r\n');
+    }
+  };
+}
+
+function createInstance(session) {
+  const el = containers.get(session.id);
+  if (!el || instances.has(session.id)) return;
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: store.terminal.fontSize,
+    fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
+    scrollback: 5000,
+    convertEol: true,
+    rightClickSelectsWord: false,
+    theme: themeOptions(),
   });
+  const fitAddon = new FitAddon();
+  const searchAddon = new SearchAddon();
+  term.loadAddon(fitAddon);
+  term.loadAddon(searchAddon);
+  term.open(el);
+
+  const inst = { session, term, fitAddon, searchAddon, ws: null, destroyed: false, reconnect: 0, authFailed: false, lineBuffer: '' };
+  instances.set(session.id, inst);
+
+  el.addEventListener('mouseup', () => setTimeout(() => {
+    const sel = term.getSelection();
+    if (sel) {
+      navigator.clipboard?.writeText(sel).catch(() => {});
+      term.clearSelection();
+    }
+  }, 10));
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const sel = term.getSelection();
+    if (sel) {
+      navigator.clipboard?.writeText(sel).catch(() => {});
+      term.clearSelection();
+      return;
+    }
+    navigator.clipboard?.readText().then((t) => { if (t) term.paste(t); }).catch(() => {
+      ElMessage.info('请使用 Ctrl+Shift+V 粘贴');
+    });
+  });
+
+  term.onData(async (data) => {
+    if (data === '\r') {
+      if (DANGER_CMDS.some((d) => inst.lineBuffer.toLowerCase().includes(d))) {
+        try {
+          await ElMessageBox.confirm(`即将执行高风险命令「${inst.lineBuffer.trim()}」，确定继续吗？`, '危险命令确认', {
+            confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning',
+          });
+          if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(data);
+        } catch {
+          if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send('\x7f'.repeat(inst.lineBuffer.length));
+        }
+        inst.lineBuffer = '';
+        return;
+      }
+      inst.lineBuffer = '';
+    } else if (data === '\x7f') {
+      inst.lineBuffer = inst.lineBuffer.slice(0, -1);
+    } else if (data.length === 1 && data >= ' ') {
+      inst.lineBuffer += data;
+    }
+    if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(data);
+  });
+  term.onResize(({ cols, rows }) => {
+    if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+  });
+  connectWs(inst);
+  setTimeout(() => fit(), 80);
+}
+
+function disposeInstance(id) {
+  const inst = instances.get(id);
+  if (!inst) return;
+  inst.destroyed = true;
+  try { inst.ws?.close(); } catch (_) {}
+  inst.term.dispose();
+  instances.delete(id);
+}
+
+function closeSession(id) {
+  disposeInstance(id);
+  store.closeSession(id);
+}
+
+function fit() {
+  nextTick(() => {
+    const inst = instances.get(store.terminal.activeId);
+    try { inst?.fitAddon.fit(); inst?.term.focus(); } catch (_) {}
+  });
+}
+
+function applyAppearance() {
+  for (const inst of instances.values()) {
+    inst.term.options.theme = themeOptions();
+    inst.term.options.fontSize = store.terminal.fontSize;
+  }
+  fit();
+}
+
+function doSearch(next = false) {
+  const inst = instances.get(store.terminal.activeId);
+  if (!inst || !searchText.value) return;
+  if (next) inst.searchAddon.findNext(searchText.value);
+  else inst.searchAddon.findNext(searchText.value);
+}
+function findNext() { doSearch(true); }
+function findPrev() {
+  const inst = instances.get(store.terminal.activeId);
+  if (inst && searchText.value) inst.searchAddon.findPrevious(searchText.value);
+}
+function clearSearch() {
+  searchOpen.value = false;
+  searchText.value = '';
+  instances.get(store.terminal.activeId)?.searchAddon.clearDecorations();
+}
+
+async function loadCommands(force = false) {
+  if (commandsLoaded.value && !force) return;
+  try {
+    const res = await api.get('/api/commands/');
+    allCommands.value = res?.commands || [];
+    commandsLoaded.value = true;
+  } catch { allCommands.value = []; }
+}
+function toggleSidebar() {
+  sidebarOpen.value = !sidebarOpen.value;
+  if (sidebarOpen.value) loadCommands();
+}
+async function runSnippet(cmd) {
+  const inst = instances.get(store.terminal.activeId);
+  if (!inst) return;
+  if (DANGER_CMDS.some((d) => new RegExp(`(?:^|\\s)${d}\\b`, 'i').test(cmd))) {
+    try {
+      await ElMessageBox.confirm(`即将执行高风险命令「${cmd}」，确定继续吗？`, '危险命令确认', {
+        confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning',
+      });
+    } catch { return; }
+  }
+  inst.term.paste(cmd);
+  inst.term.focus();
+}
+
+const onWinResize = () => fit();
+
+watch(() => store.terminal.visible, async (visible) => {
+  await nextTick();
+  if (visible) {
+    for (const s of store.terminal.sessions) {
+      createInstance(s);
+      const inst = instances.get(s.id);
+      if (inst && (inst.needsReconnect || !inst.ws || inst.ws.readyState >= WebSocket.CLOSING)) {
+        inst.needsReconnect = false;
+        inst.reconnect = 0;
+        inst.term.write('\r\n\x1b[33m[恢复连接...]\x1b[0m\r\n');
+        connectWs(inst);
+      }
+    }
+    fit();
+  }
+});
+watch(() => store.terminal.sessions.map((s) => s.id).join(','), async () => {
+  await nextTick();
+  for (const [id, inst] of instances) {
+    if (!store.terminal.sessions.some((s) => s.id === id)) disposeInstance(id);
+  }
+  if (store.terminal.visible) {
+    for (const s of store.terminal.sessions) createInstance(s);
+  }
+});
+watch(() => store.terminal.activeId, () => fit());
+watch(() => store.terminal.fullscreen, () => fit());
+watch(() => [store.terminal.theme, store.terminal.fontSize], applyAppearance);
+watch(() => store.theme, () => { if (store.terminal.theme === 'auto') applyAppearance(); });
+
+onMounted(() => {
+  loadCommands();
+  window.addEventListener('resize', onWinResize);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onWinResize);
+  for (const id of Array.from(instances.keys())) disposeInstance(id);
 });
 </script>
 
 <style scoped>
-.term-box { height: 520px; background: #0d1117; border-radius: 6px; padding: 8px; }
+.term-mask {
+  position: fixed; inset: 0; z-index: 2001;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(15, 23, 42, .55);
+}
+.term-modal {
+  width: min(1100px, 86vw); height: min(720px, 80vh);
+  min-width: 620px; min-height: 420px;
+  display: flex; flex-direction: column;
+  background: #020617; border: 1px solid #334155;
+  border-radius: 10px; overflow: hidden;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
+}
+.term-modal.fullscreen { width: 100vw; height: 100vh; max-width: none; max-height: none; border-radius: 0; }
+.term-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 44px; padding: 0 10px; flex: none;
+  background: #1e293b; border-bottom: 1px solid #0f172a;
+}
+.term-tabs { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; overflow-x: auto; }
+.term-tab {
+  display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px;
+  border-radius: 6px; color: #94a3b8; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.term-tab:hover { background: #0f172a; color: #e2e8f0; }
+.term-tab.active { background: #0b1120; color: #fff; }
+.term-tab-dot { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; }
+.term-tab-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.term-tab-close { border: 0; background: transparent; color: #94a3b8; font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; }
+.term-tab-close:hover { color: #f87171; }
+.term-header-right { display: flex; align-items: center; gap: 2px; flex: none; }
+.term-icon-btn {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: transparent; color: #94a3b8; cursor: pointer;
+}
+.term-icon-btn:hover, .term-icon-btn.on { background: #0f172a; color: #fff; }
+.term-icon-btn.danger:hover { background: rgba(239, 68, 68, .15); color: #f87171; }
+
+.term-search-bar, .term-settings {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  padding: 8px 12px; background: #1e293b; border-bottom: 1px solid #0f172a;
+}
+.ts-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #cbd5e1; margin-right: 20px; }
+.ts-size { font-size: 12px; color: #94a3b8; }
+.term-body { display: flex; flex: 1; min-height: 0; }
+.term-stage { flex: 1; min-width: 0; display: flex; position: relative; }
+.term-instance { flex: 1; min-width: 0; height: 100%; padding: 6px; }
+.term-instance :deep(.xterm) { height: 100%; }
+.term-sidebar {
+  width: 220px; flex: none; display: flex; flex-direction: column;
+  background: #1e293b; border-left: 1px solid #0f172a;
+}
+.term-sidebar-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; font-size: 12.5px; font-weight: 600; color: #e2e8f0;
+  border-bottom: 1px solid #0f172a;
+}
+.term-sidebar-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.term-snippet {
+  text-align: left; border: 1px solid transparent; border-radius: 5px;
+  padding: 7px 9px; background: transparent; color: #e2e8f0;
+  font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.term-snippet:hover { background: #0f172a; color: #fff; border-color: #334155; }
+
+.term-floating-pill {
+  position: fixed; right: 24px; bottom: 24px; z-index: 1999;
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 12px 8px 9px; border-radius: 999px;
+  background: var(--naop-panel, #fff); border: 1px solid var(--naop-border, #e5e7eb);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .18);
+  cursor: pointer; font-size: 12.5px; color: var(--naop-text, #1f2937);
+  transition: transform .18s, border-color .18s, box-shadow .18s;
+}
+.term-floating-pill:hover { transform: translateY(-3px); border-color: #409eff; box-shadow: 0 12px 30px rgba(64, 158, 255, .25); }
+.pill-icon {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: #409eff; color: #fff; flex: none;
+}
+.pill-text { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  display: grid; place-items: center; background: #409eff; color: #fff; font-size: 11px;
+}
+.pill-close {
+  border: 0; background: transparent; color: var(--naop-muted, #6b7280);
+  font-size: 16px; line-height: 1; padding: 0 2px; cursor: pointer;
+}
+.pill-close:hover { color: #ef4444; }
 </style>

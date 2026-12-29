@@ -1,109 +1,20 @@
-import csv
-import hashlib
-import io
-import ipaddress
 import json
 import re
-import socket
 import threading
-import time
-import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import timedelta
-from pathlib import Path
-from decimal import Decimal, InvalidOperation
 import logging
 logger = logging.getLogger(__name__)
-from django.conf import settings
 from django.db import IntegrityError
-from django.db.models import Q
-from django.db import connection
 from django.http import JsonResponse
-from django.shortcuts import render
-from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
+    Device, DevicePort,
 )
 from ..utils import (
-    collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
-    backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
-    build_topology,
-    classify_connect_error,
     collect_lldp_neighbors,
     collect_aggregations,
     collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
 )
-ALLOWED_NETMIKO_TYPES = {
-    '',
-    'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
-    'huawei', 'huawei_vrp', 'huawei_vrp8', 'huawei_vrpv8',
-    'juniper_junos',
-    'hp_comware', 'h3c_comware',
-    'linux', 'linux_ssh',
-}
-VALID_IP_STATUS = ('used', 'free', 'reserved', 'conflict')
-_METRIC_FAIL_STATE = {}
-_METRIC_FAIL_LOCK = threading.Lock()
-_METRIC_FAIL_THRESHOLD = 3
-_METRIC_SKIP_SECONDS = 1800
-_DEVICE_SORT_MAP = {
-    'ip': 'ip_address',
-    'name': 'name',
-    'type': 'device_category',
-    'vendor': 'vendor',
-    'model': 'model',
-    'serial': 'serial_number',
-    'os': 'os_type',
-    'version': 'os_version',
-    'user': 'username',
-    'status': 'status',
-
-    'cpu': 'cpu_usage',
-    'mem': 'mem_usage',
-    'temp': 'temperature',
-    'fan': 'fan_status',
-    'power': 'power_status',
-    'uptime': 'uptime',
-
-    'asset_code': 'asset_code',
-    'lifecycle': 'lifecycle',
-    'warranty': 'warranty_until',
-    'purchase': 'purchase_date',
-    'owner': 'owner',
-    'department': 'department',
-    'supplier': 'supplier',
-    'price': 'price',
-}
-_TOPO_TASKS = {}  # task_id -> {status, started, finished, error, result}
-_TOPO_TASKS_LOCK = threading.Lock()
-_TOPO_TASK_TTL = 600
-_PORT_EXTRA_KEYS = {
-    'members', 'lag_mode',
-    'stack_group', 'stack_member', 'stack_priority',
-}
-_COLLECT_LOCKS = {}
-_COLLECT_LOCKS_GUARD = threading.Lock()
-
+from .common import _PORT_EXTRA_KEYS, _COLLECT_LOCKS, _COLLECT_LOCKS_GUARD
 
 def _clean_speed(s):
     """过滤 '—' / '-' / '未知' 这类占位符，返回真正的速率字符串或空字符串。"""
@@ -144,15 +55,33 @@ def api_port_list(request):
     if device_id:
         qs = qs.filter(device_id=device_id)
 
+    kw = (request.GET.get('q') or '').strip()
+    if kw:
+        from django.db.models import Q
+        qs = qs.filter(
+            Q(name__icontains=kw) | Q(port_type__icontains=kw) |
+            Q(description__icontains=kw) | Q(peer_device_text__icontains=kw) |
+            Q(peer_port__icontains=kw) | Q(device__name__icontains=kw),
+        )
+
     qs = qs.select_related('device').order_by('device__name', 'id')
+    total = qs.count()
+    try:
+        page = max(1, int(request.GET.get('page') or 1))
+        size = min(200, max(1, int(request.GET.get('size') or 100)))
+    except (TypeError, ValueError):
+        page, size = 1, 100
+    start = (page - 1) * size
 
     return JsonResponse({
         'ok': True,
-        'ports': [p.to_dict() for p in qs],
+        'total': total,
+        'page': page,
+        'size': size,
+        'ports': [p.to_dict() for p in qs[start:start + size]],
     })
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_port_add(request):
     try:
@@ -186,13 +115,18 @@ def api_port_add(request):
         peer_name_text = body['peer_device_name'].strip()
         peer_device = Device.objects.filter(name__iexact=peer_name_text).first()
 
+    valid_status = {c[0] for c in DevicePort.STATUS_CHOICES}
+    status = (body.get('status') or 'unknown').strip()
+    if status not in valid_status:
+        return JsonResponse({'ok': False, 'error': '端口状态无效'}, status=400)
+
     try:
         port = DevicePort.objects.create(
             device=device,
             name=name,
             port_type=(body.get('port_type') or '').strip(),
             speed=(body.get('speed') or '').strip(),
-            status=(body.get('status') or 'unknown').strip(),
+            status=status,
             description=(body.get('description') or '').strip(),
             peer_device=peer_device,
             peer_device_text=peer_name_text,
@@ -207,7 +141,6 @@ def api_port_add(request):
     return JsonResponse({'ok': True, 'port': port.to_dict()})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_port_update(request, port_id):
     """POST /api/ports/<id>/update/ —— 更新端口。"""
@@ -225,7 +158,11 @@ def api_port_update(request, port_id):
         port.name = body['name'].strip()
     if 'port_type' in body:   port.port_type = (body['port_type'] or '').strip()
     if 'speed' in body:       port.speed = (body['speed'] or '').strip()
-    if 'status' in body:      port.status = body['status']
+    if 'status' in body:
+        status = str(body['status'] or 'unknown').strip()
+        if status not in {c[0] for c in DevicePort.STATUS_CHOICES}:
+            return JsonResponse({'ok': False, 'error': '端口状态无效'}, status=400)
+        port.status = status
     if 'description' in body: port.description = (body['description'] or '').strip()
     if 'peer_port' in body:   port.peer_port = (body['peer_port'] or '').strip()
     if 'extra' in body:       port.extra = _clean_extra(body['extra'])
@@ -253,7 +190,6 @@ def api_port_update(request, port_id):
     return JsonResponse({'ok': True, 'port': port.to_dict()})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_port_delete(request):
     """POST /api/ports/delete/ —— 批量删除端口。"""
@@ -277,7 +213,6 @@ def _get_collect_lock(device_id):
         return _COLLECT_LOCKS[device_id]
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_port_collect(request, device_id):
     """
@@ -296,23 +231,45 @@ def api_port_collect(request, device_id):
             status=400,
         )
 
+    with _get_collect_lock(device_id):
+        return _collect_ports_for_device(device)
+
+
+def _auto_status(intf_rates, port_name):
+    """按采集到的真实接口状态映射，取代写死的 up。"""
+    rate = intf_rates.get(port_name) or {}
+    raw = str(rate.get('status') or '').lower()
+    if raw in ('up', 'down', 'admin_down'):
+        return raw
+    return 'unknown'
+
+
+def _auto_extra(intf_rates, port_name):
+    rate = intf_rates.get(port_name) or {}
+    return {
+        'inUtil': rate.get('in_uti', 0),
+        'outUtil': rate.get('out_uti', 0),
+    }
+
+
+def _collect_ports_for_device(device):
     intf_rates = {}
     try:
         intf_rates = collect_interface_rates(device) or {}
     except Exception as e:
-        print(f'[port-collect] {device.name} 速率采集失败: {e}')
+        logger.warning('[port-collect] %s 速率采集失败: %s', device.name, e)
 
     neighbors = []
     try:
         neighbors = collect_lldp_neighbors(device) or []
     except Exception as e:
-        print(f'[port-collect] {device.name} LLDP 采集失败: {e}')
+        logger.info(f'[port-collect] {device.name} LLDP 采集失败: {e}')
 
     aggs = {}
     try:
         aggs = collect_aggregations(device) or {}
     except Exception as e:
-        print(f'[port-collect] {device.name} 聚合采集失败: {e}')
+        logger.info(f'[port-collect] {device.name} 聚合采集失败: {e}')
 
     port_to_agg = {}
     for gname, members in aggs.items():
@@ -359,11 +316,12 @@ def api_port_collect(request, device_id):
                     'peer_device': peer_dev,
                     'peer_device_text': peer_name,
                     'peer_port': (nb.get('neighbor_port') or '').strip(),
-                    'status': 'up',
+                    'status': _auto_status(intf_rates, local_port),
                     'port_type': port_type,
                     'description': desc,
                     'is_auto': True,
                     'speed': speed_val,
+                    'extra': _auto_extra(intf_rates, local_port),
                 },
             )
         except IntegrityError:
@@ -373,6 +331,9 @@ def api_port_collect(request, device_id):
             created += 1
         else:
             rate_info = intf_rates.get(local_port, {})
+            if rate_info:
+                obj.status = _auto_status(intf_rates, local_port)
+                obj.extra = {**(obj.extra or {}), **_auto_extra(intf_rates, local_port)}
             if rate_info.get('speed'):
                 obj.speed = _clean_speed(rate_info['speed'])
             if peer_dev:
@@ -402,10 +363,11 @@ def api_port_collect(request, device_id):
                 name=gname,
                 defaults={
                     'port_type': '聚合口',
-                    'status': 'up',
+                    'status': _auto_status(intf_rates, gname),
                     'description': desc,
                     'is_auto': True,
                     'speed': agg_speed,
+                    'extra': _auto_extra(intf_rates, gname),
                 },
             )
         except IntegrityError:
@@ -417,6 +379,9 @@ def api_port_collect(request, device_id):
             obj.port_type = '聚合口'
             obj.description = desc
             obj.is_auto = True
+            if intf_rates.get(gname):
+                obj.status = _auto_status(intf_rates, gname)
+                obj.extra = {**(obj.extra or {}), **_auto_extra(intf_rates, gname)}
             if intf_rates.get(gname, {}).get('speed'):
                 obj.speed = _clean_speed(intf_rates[gname]['speed'])
             obj.save()
@@ -437,9 +402,10 @@ def api_port_collect(request, device_id):
                     defaults={
                         'port_type': '聚合成员',
                         'description': member_desc,
-                        'status': 'up',
+                        'status': _auto_status(intf_rates, mname),
                         'is_auto': True,
                         'speed': member_speed,
+                        'extra': _auto_extra(intf_rates, mname),
                     },
                 )
             except IntegrityError:
@@ -454,6 +420,9 @@ def api_port_collect(request, device_id):
                     mobj.description = member_desc
                 if not (mobj.speed or '').strip() and member_speed:
                     mobj.speed = member_speed
+                if intf_rates.get(mname):
+                    mobj.status = _auto_status(intf_rates, mname)
+                    mobj.extra = {**(mobj.extra or {}), **_auto_extra(intf_rates, mname)}
                 mobj.is_auto = True
                 mobj.save()
                 agg_updated += 1

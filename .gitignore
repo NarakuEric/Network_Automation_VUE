@@ -16,6 +16,7 @@ dist/
 backend/db.sqlite3
 backend/db.sqlite3-journal
 backend/media/
+backend/local-data/
 *.sqlite3
 
 # 签名私钥与 GitHub 令牌绝不进仓库（默认存放在用户目录 ~/network-automation-vue-signing/）

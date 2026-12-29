@@ -1,5 +1,6 @@
 appId: com.network.automation.vue
 productName: Network Automation
+npmRebuild: false
 directories:
   output: release
 asar: true
@@ -13,21 +14,29 @@ files:
   - updates/latest.json
   - package.json
 extraResources:
+  - from: LICENSE
+    to: LICENSE
+  - from: NOTICE
+    to: NOTICE
   - from: backend
     to: backend
     filter:
       - '**/*'
       - '!**/__pycache__/**'
       - '!**/*.pyc'
+      - '!**/.venv/**'
+      - '!**/db.sqlite3'
+      - '!**/db.sqlite3-*'
+      - '!**/media/**'
+      - '!**/local-data/**'
   - from: frontend/dist
     to: frontend/dist
+copyright: "Copyright (c) 2026 Caigou - https://www.emulatedlab.com/forum.php"
 win:
   icon: build/icon.ico
+  legalTrademarks: "Caigou / CC BY-NC-SA 4.0 / QQ 1603642770 / https://www.emulatedlab.com/forum.php"
   target:
     - target: nsis
-      arch:
-        - x64
-    - target: portable
       arch:
         - x64
   artifactName: Network Automation Setup ${version}.${ext}
@@ -36,5 +45,4 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Network Automation
-portable:
-  artifactName: Network Automation ${version}.${ext}
+  include: build/installer.nsh

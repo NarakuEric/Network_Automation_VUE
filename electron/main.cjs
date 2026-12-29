@@ -1,11 +1,15 @@
-const { app, BrowserWindow, dialog, ipcMain, protocol, net: electronNet } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, protocol, shell, net: electronNet } = require('electron');
 const updater = require('./updater.cjs');
+const { randomBytes } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
 const { pathToFileURL } = require('node:url');
+
+// 每次启动生成高熵本机 token，后端与渲染进程共享，阻止本机其它进程/网页未授权调用 API
+const apiToken = randomBytes(32).toString('hex');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'naop', privileges: { secure: true, standard: true, supportFetchAPI: true, bypassCSP: true } },
@@ -42,7 +46,10 @@ function waitForHealth(port, timeoutMs = 30000) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     const tick = () => {
-      const req = http.get({ host: '127.0.0.1', port, path: '/api/health/', timeout: 1500 }, (res) => {
+      const req = http.get({
+        host: '127.0.0.1', port, path: '/api/health/', timeout: 1500,
+        headers: { 'X-NAOP-Token': apiToken },
+      }, (res) => {
         let body = '';
         res.on('data', (c) => { body += c; });
         res.on('end', () => {
@@ -57,7 +64,9 @@ function waitForHealth(port, timeoutMs = 30000) {
       req.on('timeout', () => { req.destroy(); retry(); });
     };
     const retry = () => {
-      if (Date.now() - start > timeoutMs) return reject(new Error('内嵌服务启动超时（30 秒）'));
+      if (Date.now() - start > timeoutMs) {
+        return reject(new Error(`内嵌服务启动超时（${Math.round(timeoutMs / 1000)} 秒）`));
+      }
       setTimeout(tick, 350);
     };
     tick();
@@ -70,19 +79,38 @@ async function startBackend() {
   if (!fs.existsSync(py)) {
     throw new Error(`未找到 Python 解释器：${py}\n请先在 backend 目录执行 pip install -r requirements.txt`);
   }
+  const userData = app.getPath('userData');
+  const env = {
+    ...process.env,
+    NAOP_PORT: String(port),
+    NAOP_EMBEDDED: '1',
+    NAOP_API_TOKEN: apiToken,
+    NAOP_DATA_DIR: userData,
+    NAOP_MEDIA_ROOT: path.join(userData, 'media'),
+    DJANGO_SETTINGS_MODULE: 'network_automation.settings',
+    PYTHONUNBUFFERED: '1',
+  };
+  // 打包版将数据库放在 userData，避免 NSIS 覆盖升级时丢失设备与配置数据
+  if (app.isPackaged) {
+    const userDb = path.join(userData, 'db.sqlite3');
+    const seedDb = path.join(backendDir, 'db.sqlite3');
+    if (!fs.existsSync(userDb) && fs.existsSync(seedDb)) {
+      fs.mkdirSync(path.dirname(userDb), { recursive: true });
+      fs.copyFileSync(seedDb, userDb);
+    }
+    env.NAOP_DB_PATH = userDb;
+  }
   backendProc = spawn(py, ['-m', 'daphne', '-b', '127.0.0.1', '-p', String(port), 'network_automation.asgi:application'], {
     cwd: backendDir,
     windowsHide: true,
-    env: {
-      ...process.env,
-      NAOP_PORT: String(port),
-      DJANGO_SETTINGS_MODULE: 'network_automation.settings',
-      PYTHONUNBUFFERED: '1',
-    },
+    env,
   });
   let logs = '';
-  backendProc.stdout.on('data', (d) => { logs += d.toString(); });
-  backendProc.stderr.on('data', (d) => { logs += d.toString(); });
+  const appendLog = (chunk) => {
+    logs = (logs + chunk.toString()).slice(-8192);
+  };
+  backendProc.stdout.on('data', appendLog);
+  backendProc.stderr.on('data', appendLog);
   backendProc.on('exit', (code) => {
     if (code && code !== 0 && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showErrorBox('内嵌服务异常退出', `退出码：${code}\n\n${logs.slice(-1500)}`);
@@ -97,11 +125,20 @@ function stopBackend() {
   const proc = backendProc;
   backendProc = null;
   try {
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
-    } else {
-      proc.kill('SIGTERM');
-    }
+    // 先尝试优雅关闭，超时后再强制结束子进程
+    proc.kill('SIGTERM');
+    const killTimer = setTimeout(() => {
+      try {
+        if (proc.exitCode === null) {
+          if (process.platform === 'win32') {
+            spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
+          } else {
+            proc.kill('SIGKILL');
+          }
+        }
+      } catch (_) { /* ignore */ }
+    }, 3000);
+    killTimer.unref();
   } catch (_) { /* ignore */ }
 }
 
@@ -118,11 +155,11 @@ async function createWindow(apiBase) {
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
-      additionalArguments: [`--naop-api=${apiBase}`],
+      additionalArguments: [`--naop-api=${apiBase}`, `--naop-token=${apiToken}`],
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
@@ -134,7 +171,24 @@ async function createWindow(apiBase) {
   return mainWindow;
 }
 
+let initialUpdate = null;
+let initialUpdateAt = 0;
+async function silentCheckUpdate() {
+  try {
+    initialUpdate = await updater.checkOnline();
+    initialUpdateAt = Date.now();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('naop:update-initial', initialUpdate);
+    }
+  } catch { /* 启动阶段静默失败，不打扰用户 */ }
+}
+
 ipcMain.handle('naop:update-info', () => updater.getInfo());
+ipcMain.handle('naop:update-initial', async () => {
+  if (initialUpdate && Date.now() - initialUpdateAt < 10 * 60 * 1000) return initialUpdate;
+  await silentCheckUpdate();
+  return initialUpdate;
+});
 ipcMain.handle('naop:update-check', async (_e, mode) => {
   if (mode === 'offline') return updater.pickOfflineManifest();
   return updater.checkOnline();
@@ -144,7 +198,21 @@ ipcMain.handle('naop:update-apply', (_e, manifest, kind) =>
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('naop:update-progress', { pct, stage });
   })
 );
-ipcMain.handle('naop:update-rollback', () => updater.rollback());
+ipcMain.handle('naop:update-pick-local', () => updater.pickLocalInstaller());
+ipcMain.handle('naop:update-install-local', (_e, file) =>
+  updater.installLocalUpdate(file, (pct, stage) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('naop:update-progress', { pct, stage });
+  })
+);
+ipcMain.handle('naop:open-external', async (_e, url) => {
+  try {
+    const u = new URL(String(url));
+    const allowed = ['github.com', 'www.emulatedlab.com', 'emulatedlab.com', 'creativecommons.org'];
+    if (u.protocol !== 'https:' || !allowed.includes(u.hostname)) return false;
+    await shell.openExternal(u.toString());
+    return true;
+  } catch { return false; }
+});
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -161,8 +229,10 @@ if (!app.requestSingleInstanceLock()) {
       protocol.handle('naop', (request) => {
         const u = new URL(request.url);
         const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '') || 'index.html';
-        const file = path.resolve(frontendDist, rel);
-        if (!file.startsWith(path.resolve(frontendDist))) {
+        const base = path.resolve(frontendDist);
+        const file = path.resolve(base, rel);
+        const relative = path.relative(base, file);
+        if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
           return new Response('Forbidden', { status: 403 });
         }
         return electronNet.fetch(pathToFileURL(file).toString());
@@ -170,6 +240,7 @@ if (!app.requestSingleInstanceLock()) {
       const port = await startBackend();
       const apiBase = `http://127.0.0.1:${port}`;
       const win = await createWindow(apiBase);
+      void silentCheckUpdate();
       const url = isDev ? 'http://127.0.0.1:5173/' : 'naop://app/index.html';
       await win.loadURL(url);
       win.webContents.send('naop:backend-ready', apiBase);

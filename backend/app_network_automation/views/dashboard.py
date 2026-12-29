@@ -1,117 +1,21 @@
-import csv
-import hashlib
-import io
-import ipaddress
 import json
-import re
-import socket
-import threading
-import time
-import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import timedelta
-from pathlib import Path
-from decimal import Decimal, InvalidOperation
 import logging
 logger = logging.getLogger(__name__)
-from django.conf import settings
-from django.db import IntegrityError
-from django.db.models import Q
-from django.db import connection
 from django.http import JsonResponse
-from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
+    DevicePort, Subnet, IPRecord,
+    BackupRecord,
 )
-from ..utils import (
-    collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
-    backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
-    build_topology,
-    classify_connect_error,
-    collect_lldp_neighbors,
-    collect_aggregations,
-    collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
-)
-ALLOWED_NETMIKO_TYPES = {
-    '',
-    'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
-    'huawei', 'huawei_vrp', 'huawei_vrp8', 'huawei_vrpv8',
-    'juniper_junos',
-    'hp_comware', 'h3c_comware',
-    'linux', 'linux_ssh',
-}
-VALID_IP_STATUS = ('used', 'free', 'reserved', 'conflict')
-_METRIC_FAIL_STATE = {}
-_METRIC_FAIL_LOCK = threading.Lock()
-_METRIC_FAIL_THRESHOLD = 3
-_METRIC_SKIP_SECONDS = 1800
-_DEVICE_SORT_MAP = {
-    'ip': 'ip_address',
-    'name': 'name',
-    'type': 'device_category',
-    'vendor': 'vendor',
-    'model': 'model',
-    'serial': 'serial_number',
-    'os': 'os_type',
-    'version': 'os_version',
-    'user': 'username',
-    'status': 'status',
-
-    'cpu': 'cpu_usage',
-    'mem': 'mem_usage',
-    'temp': 'temperature',
-    'fan': 'fan_status',
-    'power': 'power_status',
-    'uptime': 'uptime',
-
-    'asset_code': 'asset_code',
-    'lifecycle': 'lifecycle',
-    'warranty': 'warranty_until',
-    'purchase': 'purchase_date',
-    'owner': 'owner',
-    'department': 'department',
-    'supplier': 'supplier',
-    'price': 'price',
-}
-_TOPO_TASKS = {}  # task_id -> {status, started, finished, error, result}
-_TOPO_TASKS_LOCK = threading.Lock()
-_TOPO_TASK_TTL = 600
-_PORT_EXTRA_KEYS = {
-    'members', 'lag_mode',
-    'stack_group', 'stack_member', 'stack_priority',
-}
-_COLLECT_LOCKS = {}
-_COLLECT_LOCKS_GUARD = threading.Lock()
-
-
 @require_http_methods(['GET'])
 def api_dashboard_stats(request):
     from .common import _compute_device_status, _managed_devices
     devices = list(_managed_devices())
     total = len(devices)
 
-    by_type = {'router': 0, 'switch': 0, 'firewall': 0, 'ac': 0}
+    categories = ('router', 'switch', 'firewall', 'ac', 'server')
+    by_type = {c: 0 for c in categories}
     by_status = {'online': 0, 'offline': 0, 'alarm': 0}
     by_vendor = {}
 
@@ -124,10 +28,10 @@ def api_dashboard_stats(request):
 
         v = d.vendor or '未知'
         if v not in by_vendor:
-            by_vendor[v] = {'router': 0, 'switch': 0,
-                            'firewall': 0, 'ac': 0, 'total': 0}
+            by_vendor[v] = {c: 0 for c in categories}
+            by_vendor[v]['total'] = 0
 
-        if t in ('router', 'switch', 'firewall', 'ac'):
+        if t in categories:
             by_vendor[v][t] += 1
             by_vendor[v]['total'] += 1
 
@@ -139,4 +43,70 @@ def api_dashboard_stats(request):
         'by_type': by_type,
         'by_status': by_status,
         'by_vendor': by_vendor,
+    })
+
+
+@require_http_methods(['GET'])
+def api_report_inspection(request):
+    """GET /api/report/inspection/ —— 生成当前设备与告警的巡检报告（Markdown）。"""
+    from .common import _compute_device_status, _managed_devices
+    from .monitor import api_dashboard_monitor_summary
+
+    devices = list(_managed_devices())
+    categories = ('router', 'switch', 'firewall', 'ac', 'server')
+    type_names = {'router': '路由器', 'switch': '交换机', 'firewall': '防火墙', 'ac': '无线控制器', 'server': '服务器'}
+    by_type = {c: 0 for c in categories}
+    by_status = {'online': 0, 'offline': 0, 'alarm': 0}
+    by_vendor = {}
+    for d in devices:
+        t = d.device_category or 'switch'
+        by_type[t] = by_type.get(t, 0) + 1
+        status, _ = _compute_device_status(d)
+        by_status[status] += 1
+        v = d.vendor or '未知'
+        by_vendor[v] = by_vendor.get(v, 0) + 1
+
+    alarms = json.loads(api_dashboard_monitor_summary(request).content).get('alarms', [])
+    now = timezone.localtime()
+    lines = [
+        '# 网络自动化巡检报告',
+        '',
+        f'- 生成时间：{now.strftime("%Y-%m-%d %H:%M:%S")}',
+        f'- 纳管设备总数：{len(devices)}',
+        f'- 在线 {by_status["online"]} / 告警 {by_status["alarm"]} / 离线 {by_status["offline"]}',
+        '',
+        '## 设备类型分布',
+        '',
+        '| 类型 | 数量 |',
+        '| --- | ---: |',
+    ]
+    lines += [f'| {type_names[c]} | {by_type[c]} |' for c in categories]
+    lines += ['', '## 厂商分布', '', '| 厂商 | 数量 |', '| --- | ---: |']
+    lines += [f'| {v} | {n} |' for v, n in sorted(by_vendor.items(), key=lambda x: -x[1])]
+    lines += [
+        '',
+        '## 当前告警',
+        '',
+    ]
+    if alarms:
+        for a in alarms:
+            lines.append(f'- {a["name"]}（{a.get("ip") or "无IP"}）：{"、".join(a.get("reasons") or [])}')
+    else:
+        lines.append('暂无告警。')
+    lines += [
+        '',
+        '## 资源台账统计',
+        '',
+        f'- 备份记录：{BackupRecord.objects.count()} 条',
+        f'- 端口记录：{DevicePort.objects.count()} 条',
+        f'- 网段记录：{Subnet.objects.count()} 个',
+        f'- IP 记录：{IPRecord.objects.count()} 条',
+        '',
+        '---',
+        'Network Automation · 由本机内嵌服务生成',
+    ]
+    return JsonResponse({
+        'ok': True,
+        'filename': f'巡检报告-{now.strftime("%Y%m%d-%H%M%S")}.md',
+        'markdown': '\n'.join(lines),
     })

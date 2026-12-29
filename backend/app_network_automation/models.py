@@ -9,10 +9,8 @@ class Device(models.Model):
         ('router', '路由器'),
         ('switch', '交换机'),
         ('firewall', '防火墙'),
-        ('ac', 'AC'),
-        ('ap', 'AP'),
+        ('ac', '无线控制器'),
         ('server', '服务器'),
-        ('terminal', '终端'),
     ]
 
     name = models.CharField(max_length=100, verbose_name='设备名称')
@@ -111,20 +109,25 @@ class Device(models.Model):
 
     @property
     def password(self):
-        """解密密码（Fernet 对称加密）。"""
+        """解密密码（Fernet 对称加密，密钥来自本机 userData）。"""
         if not self.password_enc:
             return ''
-        f = Fernet(settings.ENCRYPTION_KEY)
-        return f.decrypt(self.password_enc.encode()).decode()
+        try:
+            return Fernet(settings.ENCRYPTION_KEY).decrypt(
+                self.password_enc.encode('ascii'),
+            ).decode('utf-8')
+        except Exception:
+            raise ValueError('设备密码解密失败：密钥已变更或密文损坏，请重新录入该设备密码')
 
     @password.setter
     def password(self, value):
         """设置密码时自动加密存储。"""
-        f = Fernet(settings.ENCRYPTION_KEY)
         if not value:
             self.password_enc = ''
             return
-        self.password_enc = f.encrypt(value.encode()).decode()
+        self.password_enc = Fernet(settings.ENCRYPTION_KEY).encrypt(
+            str(value).encode('utf-8'),
+        ).decode('ascii')
 
 
 class CommandTemplate(models.Model):
@@ -534,7 +537,7 @@ class OidTemplate(models.Model):
             'category': self.category,
             'description': self.description,
             'enabled': self.enabled,
-            'updated': self.updated_at.strftime('%Y-%m-%d %H:%M:%S'),
+            'updated': _fmt_dt(self.updated_at),
         }
 
 
@@ -581,7 +584,7 @@ class BackupRecord(models.Model):
             'filename': self.filename,
             'size': self.size,
             'note': self.note,
-            'createdAt': self.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            'createdAt': _fmt_dt(self.created_at),
         }
 
 
@@ -610,7 +613,7 @@ class BpfFilterTemplate(models.Model):
             'desc': self.desc,
             'order': self.order,
             'enabled': self.enabled,
-            'updated': self.updated_at.strftime('%Y-%m-%d %H:%M:%S'),
+            'updated': _fmt_dt(self.updated_at),
         }
 
 
@@ -635,7 +638,7 @@ class BpfScene(models.Model):
             'steps': self.steps or [],
             'order': self.order,
             'enabled': self.enabled,
-            'updated': self.updated_at.strftime('%Y-%m-%d %H:%M:%S'),
+            'updated': _fmt_dt(self.updated_at),
         }
 
 
@@ -658,4 +661,4 @@ class DeviceMetricsHistory(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.device.name} - {self.created_at.strftime("%Y-%m-%d %H:%M:%S")}'
+        return f'{self.device.name} - {_fmt_dt(self.created_at)}'

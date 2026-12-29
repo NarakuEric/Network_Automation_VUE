@@ -1,109 +1,20 @@
 import csv
-import hashlib
 import io
 import ipaddress
 import json
-import re
-import socket
-import threading
-import time
-import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import timedelta
-from pathlib import Path
-from decimal import Decimal, InvalidOperation
 import logging
 logger = logging.getLogger(__name__)
-from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.db import connection
 from django.http import JsonResponse
-from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
+    Device, Subnet, IPRecord,
+    IPChangeLog, _fmt_dt,
 )
-from ..utils import (
-    collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
-    backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
-    build_topology,
-    classify_connect_error,
-    collect_lldp_neighbors,
-    collect_aggregations,
-    collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
-)
-ALLOWED_NETMIKO_TYPES = {
-    '',
-    'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
-    'huawei', 'huawei_vrp', 'huawei_vrp8', 'huawei_vrpv8',
-    'juniper_junos',
-    'hp_comware', 'h3c_comware',
-    'linux', 'linux_ssh',
-}
-VALID_IP_STATUS = ('used', 'free', 'reserved', 'conflict')
-_METRIC_FAIL_STATE = {}
-_METRIC_FAIL_LOCK = threading.Lock()
-_METRIC_FAIL_THRESHOLD = 3
-_METRIC_SKIP_SECONDS = 1800
-_DEVICE_SORT_MAP = {
-    'ip': 'ip_address',
-    'name': 'name',
-    'type': 'device_category',
-    'vendor': 'vendor',
-    'model': 'model',
-    'serial': 'serial_number',
-    'os': 'os_type',
-    'version': 'os_version',
-    'user': 'username',
-    'status': 'status',
-
-    'cpu': 'cpu_usage',
-    'mem': 'mem_usage',
-    'temp': 'temperature',
-    'fan': 'fan_status',
-    'power': 'power_status',
-    'uptime': 'uptime',
-
-    'asset_code': 'asset_code',
-    'lifecycle': 'lifecycle',
-    'warranty': 'warranty_until',
-    'purchase': 'purchase_date',
-    'owner': 'owner',
-    'department': 'department',
-    'supplier': 'supplier',
-    'price': 'price',
-}
-_TOPO_TASKS = {}  # task_id -> {status, started, finished, error, result}
-_TOPO_TASKS_LOCK = threading.Lock()
-_TOPO_TASK_TTL = 600
-_PORT_EXTRA_KEYS = {
-    'members', 'lag_mode',
-    'stack_group', 'stack_member', 'stack_priority',
-}
-_COLLECT_LOCKS = {}
-_COLLECT_LOCKS_GUARD = threading.Lock()
-
+from .common import VALID_IP_STATUS
 
 @require_http_methods(['GET'])
 def api_subnet_list(request):
@@ -111,7 +22,6 @@ def api_subnet_list(request):
     return JsonResponse({'ok': True, 'subnets': [s.to_dict() for s in qs]})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_subnet_add(request):
     try:
@@ -148,7 +58,6 @@ def api_subnet_add(request):
     return JsonResponse({'ok': True, 'subnet': s.to_dict()})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_subnet_update(request, subnet_id):
     """POST /api/subnets/<id>/update/ —— 更新网段。"""
@@ -192,7 +101,6 @@ def api_subnet_update(request, subnet_id):
     return JsonResponse({'ok': True, 'subnet': s.to_dict()})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_subnet_delete(request):
     """POST /api/subnets/delete/ —— 批量删除网段。"""
@@ -275,7 +183,6 @@ def _log_ip_change(rec, action, field='', old='', new='', note=''):
         pass
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_ip_add(request):
     """POST /api/ips/add/ —— 新增单条 IP 记录。"""
@@ -331,7 +238,6 @@ def api_ip_add(request):
     return JsonResponse({'ok': True, 'ip': rec.to_dict()})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_ip_update(request, ip_id):
     """POST /api/ips/<id>/update/ —— 更新 IP 记录（自动记录变更日志）。"""
@@ -354,6 +260,13 @@ def api_ip_update(request, ip_id):
         changes.append(('mac', rec.mac, (body['mac'] or '').strip()))
     if 'user' in body and (body['user'] or '').strip() != rec.user:
         changes.append(('user', rec.user, (body['user'] or '').strip()))
+    if 'description' in body and (body['description'] or '').strip() != rec.description:
+        changes.append(('description', rec.description, (body['description'] or '').strip()))
+    if 'device_id' in body:
+        new_dev = str(body['device_id'] or '')
+        old_dev = str(rec.device_id or '')
+        if new_dev != old_dev:
+            changes.append(('device_id', old_dev, new_dev))
 
     if 'status' in body:
         s = (body['status'] or '').strip()
@@ -380,7 +293,6 @@ def api_ip_update(request, ip_id):
     return JsonResponse({'ok': True, 'ip': rec.to_dict()})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_ip_delete(request):
     """POST /api/ips/delete/ —— 批量删除 IP 记录。"""
@@ -393,11 +305,11 @@ def api_ip_delete(request):
     if not isinstance(ids, list) or not ids:
         return JsonResponse({'ok': False, 'error': '未指定 IP 记录'}, status=400)
 
-    deleted, _ = IPRecord.objects.filter(id__in=ids).delete()
+    with transaction.atomic():
+        deleted, _ = IPRecord.objects.filter(id__in=ids).delete()
     return JsonResponse({'ok': True, 'deleted': deleted})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_ip_batch_add(request):
     """
@@ -428,10 +340,18 @@ def api_ip_batch_add(request):
         return JsonResponse({'ok': False, 'error': '网段不存在'}, status=404)
 
     try:
-        start = int(ipaddress.IPv4Address(start_ip))
-        end = int(ipaddress.IPv4Address(end_ip))
+        net = ipaddress.ip_network(subnet.cidr, strict=False)
+        start_obj = ipaddress.ip_address(start_ip)
+        end_obj = ipaddress.ip_address(end_ip)
+        if start_obj.version != net.version or end_obj.version != net.version:
+            return JsonResponse({'ok': False, 'error': 'IP 版本与网段不一致'}, status=400)
+        if start_obj not in net or end_obj not in net:
+            return JsonResponse({'ok': False, 'error': f'IP 不在网段 {subnet.cidr} 内'}, status=400)
+        start = int(start_obj)
+        end = int(end_obj)
+        ip_cls = ipaddress.IPv4Address if net.version == 4 else ipaddress.IPv6Address
     except ValueError:
-        return JsonResponse({'ok': False, 'error': 'IP 格式无效'}, status=400)
+        return JsonResponse({'ok': False, 'error': 'IP 或网段格式无效'}, status=400)
 
     if start > end:
         return JsonResponse(
@@ -445,7 +365,7 @@ def api_ip_batch_add(request):
     skipped = 0
     first_rec = None
     for i in range(start, end + 1):
-        ip_str = str(ipaddress.IPv4Address(i))
+        ip_str = str(ip_cls(i))
         if IPRecord.objects.filter(ip=ip_str).exists():
             skipped += 1
             continue
@@ -466,7 +386,6 @@ def api_ip_batch_add(request):
     return JsonResponse({'ok': True, 'created': created, 'skipped': skipped})
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_ip_import(request):
     """
@@ -493,6 +412,7 @@ def api_ip_import(request):
     try:
         text = content.lstrip('\ufeff')
         reader = csv.DictReader(io.StringIO(text))
+        net = ipaddress.ip_network(subnet.cidr, strict=False)
     except Exception as e:
         return JsonResponse({'ok': False, 'error': f'CSV 解析失败：{e}'}, status=400)
 
@@ -506,7 +426,9 @@ def api_ip_import(request):
         if not ip:
             continue
         try:
-            ipaddress.IPv4Address(ip)
+            if ipaddress.ip_address(ip) not in net:
+                errors.append(f'第 {idx} 行：IP {ip} 不在网段 {subnet.cidr} 内')
+                continue
         except ValueError:
             errors.append(f'第 {idx} 行：IP 格式错误 {ip}')
             continue
@@ -554,7 +476,6 @@ def api_ip_import(request):
     })
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_ip_scan(request):
     """
@@ -648,8 +569,14 @@ def api_ip_scan(request):
                     updated += 1
 
                 elif rec.status == 'reserved':
+                    rec.status = 'conflict'
                     rec.last_seen = now
                     rec.save()
+                    _log_ip_change(
+                        rec, 'scan',
+                        field='status', old='保留', new='冲突',
+                        note=f'扫描端口 {port} 发现保留地址在线',
+                    )
                     conflicts.append(ip)
                     updated += 1
 

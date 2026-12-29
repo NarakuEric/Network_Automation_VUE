@@ -4,17 +4,17 @@
     <p class="page-desc">设备端口台账与 LLDP 对端关系，支持从设备自动采集端口状态</p>
 
     <div class="naop-toolbar">
-      <DeviceSelect v-model="deviceId" placeholder="全部设备 / 按设备筛选" clearable @update:model-value="load" />
-      <el-input v-model="kw" placeholder="搜索端口 / 对端 / 描述" clearable style="width:240px" />
-      <el-button type="primary" @click="load">查询</el-button>
+      <DeviceSelect v-model="deviceId" placeholder="全部设备 / 按设备筛选" clearable @update:model-value="load(1)" />
+      <el-input v-model="kw" placeholder="搜索端口 / 对端 / 描述" clearable style="width:240px" @keyup.enter="load(1)" @clear="load(1)" />
+      <el-button type="primary" @click="load(1)">查询</el-button>
       <div class="spacer"></div>
-      <el-button @click="collect" :loading="collecting">采集所选设备端口</el-button>
+      <el-button @click="collect" :loading="collecting">采集该设备端口</el-button>
       <el-button type="primary" @click="openPort()"><el-icon><Plus /></el-icon> 新增端口</el-button>
       <el-button type="danger" plain :disabled="!ids.length" @click="remove(ids)">批量删除</el-button>
     </div>
 
     <div class="naop-card">
-      <el-table :data="filtered" size="small" @selection-change="(v) => ids = v.map(r => r.id)">
+      <el-table :data="rows" size="small" @selection-change="(v) => ids = v.map(r => r.id)">
         <el-table-column type="selection" width="42" />
         <el-table-column prop="deviceName" label="所属设备" min-width="150" />
         <el-table-column prop="name" label="端口名" width="130" class-name="naop-mono" />
@@ -38,6 +38,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <el-pagination style="margin-top:12px;justify-content:flex-end" background
+        layout="total, prev, pager, next" :total="total" v-model:current-page="page"
+        :page-size="pageSize" @current-change="load" />
     </div>
 
     <el-dialog v-model="visible" :title="form.id ? '编辑端口' : '新增端口'" width="560px" destroy-on-close>
@@ -46,7 +49,14 @@
           <DeviceSelect v-model="form.device_id" width="100%" />
         </el-form-item>
         <el-form-item label="端口名" required><el-input v-model="form.name" placeholder="如 GigabitEthernet0/0/1" /></el-form-item>
-        <el-form-item label="类型"><el-input v-model="form.port_type" /></el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="form.port_type" style="width:100%" filterable allow-create clearable placeholder="选择或自定义">
+            <el-option label="电口" value="电口" /><el-option label="光口" value="光口" />
+            <el-option label="VLAN口" value="VLAN口" /><el-option label="环回口" value="环回口" />
+            <el-option label="串口" value="串口" /><el-option label="堆叠口" value="堆叠口" />
+            <el-option label="聚合口" value="聚合口" /><el-option label="聚合成员" value="聚合成员" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="速率"><el-input v-model="form.speed" /></el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width:100%">
@@ -64,7 +74,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
 import DeviceSelect from '@/components/DeviceSelect.vue';
@@ -75,16 +85,21 @@ const rows = ref([]);
 const ids = ref([]);
 const visible = ref(false);
 const collecting = ref(false);
+const page = ref(1);
+const pageSize = 100;
+const total = ref(0);
 const form = reactive({ id: null, device_id: null, name: '', port_type: '', speed: '', status: 'unknown', description: '', peer_device_name: '', peer_port: '' });
 
-const filtered = computed(() => {
-  const q = kw.value.trim().toLowerCase();
-  return q ? rows.value.filter((p) => [p.name, p.deviceName, p.peerDeviceName, p.peerPort, p.description].some((v) => String(v || '').toLowerCase().includes(q))) : rows.value;
-});
-
-async function load() {
-  const res = await api.get('/api/ports/', deviceId.value ? { device_id: deviceId.value } : {});
-  rows.value = res.ports || [];
+async function load(p = page.value) {
+  page.value = p;
+  try {
+    const res = await api.get('/api/ports/', {
+      device_id: deviceId.value || undefined, q: kw.value.trim() || undefined,
+      page: p, size: pageSize,
+    });
+    rows.value = res.ports || [];
+    total.value = res.total || 0;
+  } catch { rows.value = []; }
 }
 function openPort(row) {
   Object.assign(form, row ? {

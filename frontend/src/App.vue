@@ -60,6 +60,10 @@
           </el-breadcrumb>
         </div>
         <div class="header-right">
+          <el-button text size="small" @click="aboutVisible = true" title="关于 / 许可">
+            <el-icon><InfoFilled /></el-icon>
+            <span>关于</span>
+          </el-button>
           <el-button text size="small" class="version-btn" @click="updateVisible = true" title="打开更新中心">
             <el-icon><UploadFilled /></el-icon>
             <span>v{{ buildMeta.version }}</span>
@@ -82,20 +86,23 @@
     </el-container>
     <TerminalDialog />
     <UpdateDialog v-model="updateVisible" />
+    <AboutDialog v-model="aboutVisible" />
   </el-container>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Search } from '@element-plus/icons-vue';
+import { InfoFilled, Search } from '@element-plus/icons-vue';
 import { http } from './api';
 import { useAppStore } from './store/app';
 import TerminalDialog from './components/TerminalDialog.vue';
 import UpdateDialog from './components/UpdateDialog.vue';
+import AboutDialog from './components/AboutDialog.vue';
 
 const buildMeta = typeof __NAOP_BUILD_META__ !== 'undefined' ? __NAOP_BUILD_META__ : { version: '' };
 const updateVisible = ref(false);
+const aboutVisible = ref(false);
 const serviceOk = ref(true);
 let healthTimer = null;
 

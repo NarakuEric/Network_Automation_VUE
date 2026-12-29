@@ -1,110 +1,20 @@
-import csv
 import hashlib
-import io
-import ipaddress
 import json
 import re
-import socket
-import threading
-import time
-import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import timedelta
 from pathlib import Path
-from decimal import Decimal, InvalidOperation
 import logging
 logger = logging.getLogger(__name__)
 from django.conf import settings
-from django.db import IntegrityError
-from django.db.models import Q
-from django.db import connection
+from django.db import transaction
 from django.http import JsonResponse
-from django.shortcuts import render
-from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
+    Device, BackupRecord, _fmt_dt,
 )
 from ..utils import (
-    collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
     backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
-    build_topology,
     classify_connect_error,
-    collect_lldp_neighbors,
-    collect_aggregations,
-    collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
 )
-ALLOWED_NETMIKO_TYPES = {
-    '',
-    'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
-    'huawei', 'huawei_vrp', 'huawei_vrp8', 'huawei_vrpv8',
-    'juniper_junos',
-    'hp_comware', 'h3c_comware',
-    'linux', 'linux_ssh',
-}
-VALID_IP_STATUS = ('used', 'free', 'reserved', 'conflict')
-_METRIC_FAIL_STATE = {}
-_METRIC_FAIL_LOCK = threading.Lock()
-_METRIC_FAIL_THRESHOLD = 3
-_METRIC_SKIP_SECONDS = 1800
-_DEVICE_SORT_MAP = {
-    'ip': 'ip_address',
-    'name': 'name',
-    'type': 'device_category',
-    'vendor': 'vendor',
-    'model': 'model',
-    'serial': 'serial_number',
-    'os': 'os_type',
-    'version': 'os_version',
-    'user': 'username',
-    'status': 'status',
-
-    'cpu': 'cpu_usage',
-    'mem': 'mem_usage',
-    'temp': 'temperature',
-    'fan': 'fan_status',
-    'power': 'power_status',
-    'uptime': 'uptime',
-
-    'asset_code': 'asset_code',
-    'lifecycle': 'lifecycle',
-    'warranty': 'warranty_until',
-    'purchase': 'purchase_date',
-    'owner': 'owner',
-    'department': 'department',
-    'supplier': 'supplier',
-    'price': 'price',
-}
-_TOPO_TASKS = {}  # task_id -> {status, started, finished, error, result}
-_TOPO_TASKS_LOCK = threading.Lock()
-_TOPO_TASK_TTL = 600
-_PORT_EXTRA_KEYS = {
-    'members', 'lag_mode',
-    'stack_group', 'stack_member', 'stack_priority',
-}
-_COLLECT_LOCKS = {}
-_COLLECT_LOCKS_GUARD = threading.Lock()
-
-
 def _save_backup_to_disk(device, backup_type, filename, content, note=''):
     try:
         content_bytes = content.encode('utf-8')
@@ -130,33 +40,44 @@ def _save_backup_to_disk(device, backup_type, filename, content, note=''):
         )
         return rec
     except Exception as e:
-        print(f'[backup-save] 持久化失败: {e}')
+        logger.info(f'[backup-save] 持久化失败: {e}')
         return None
+
+
+def _resolve_backup_path(rec):
+    """校验备份路径必须位于 MEDIA_ROOT 内，防止路径穿越。"""
+    root = Path(settings.MEDIA_ROOT).resolve()
+    p = (root / rec.filepath).resolve()
+    if p != root and root not in p.parents:
+        raise ValueError('备份路径越界')
+    return p
 
 
 def _read_backup_content(rec):
     """读取备份记录的文本内容"""
-    p = Path(settings.MEDIA_ROOT) / rec.filepath
+    try:
+        p = _resolve_backup_path(rec)
+    except ValueError:
+        return None
     if not p.exists():
         return None
     try:
         return p.read_text(encoding='utf-8', errors='replace')
     except Exception as e:
-        print(f'[backup-read] 读取失败: {e}')
+        logger.warning('读取备份失败: %s', e)
         return None
 
 
 def _delete_backup_file(rec):
     """删除磁盘文件（用于记录删除时清理）"""
     try:
-        p = Path(settings.MEDIA_ROOT) / rec.filepath
+        p = _resolve_backup_path(rec)
         if p.exists():
             p.unlink()
     except Exception as e:
-        print(f'[backup-del] 删除失败: {e}')
+        logger.warning('删除备份失败: %s', e)
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_backup_run(request):
     try:
@@ -266,7 +187,10 @@ def api_backup_download(request, backup_id):
     except BackupRecord.DoesNotExist:
         return JsonResponse({'ok': False, 'error': '备份不存在'}, status=404)
 
-    p = Path(settings.MEDIA_ROOT) / rec.filepath
+    try:
+        p = _resolve_backup_path(rec)
+    except ValueError:
+        return JsonResponse({'ok': False, 'error': '备份路径无效'}, status=400)
     if not p.exists():
         return JsonResponse({'ok': False, 'error': '备份文件丢失'}, status=404)
 
@@ -277,7 +201,6 @@ def api_backup_download(request, backup_id):
     )
 
 
-@csrf_exempt
 @require_http_methods(['POST'])
 def api_backup_delete(request):
     """POST /api/backups/delete/ —— 批量删除备份（同时删磁盘文件）"""
@@ -295,7 +218,8 @@ def api_backup_delete(request):
     for r in recs:
         _delete_backup_file(r)
 
-    BackupRecord.objects.filter(id__in=ids).delete()
+    with transaction.atomic():
+        BackupRecord.objects.filter(id__in=ids).delete()
     return JsonResponse({'ok': True, 'deleted': count})
 
 
@@ -324,8 +248,8 @@ def api_backup_diff(request, id1, id2):
 
     return JsonResponse({
         'ok': True,
-        'from': {'id': older.id, 'time': older.created_at.strftime('%Y-%m-%d %H:%M:%S'), 'size': older.size},
-        'to': {'id': newer.id, 'time': newer.created_at.strftime('%Y-%m-%d %H:%M:%S'), 'size': newer.size},
+        'from': {'id': older.id, 'time': _fmt_dt(older.created_at), 'size': older.size},
+        'to': {'id': newer.id, 'time': _fmt_dt(newer.created_at), 'size': newer.size},
         'old_content': c_old,
         'new_content': c_new,
     })

@@ -29,7 +29,8 @@
           <el-select v-model="svc.protocol" style="width:120px">
             <el-option label="SSH" value="ssh" /><el-option label="Telnet" value="telnet" />
           </el-select>
-          <el-input-number v-model="svc.port" :min="1" :max="65535" />
+          <el-input-number v-model="svc.port" :min="1" :max="65535" controls-position="right" style="width:110px" />
+          <span class="naop-muted">默认 {{ svc.protocol === 'ssh' ? '22' : '23' }}，可修改</span>
         </template>
         <el-button type="primary" :loading="busy" @click="run">开始测试</el-button>
       </div>
@@ -43,7 +44,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { api } from '@/api';
 
@@ -55,6 +56,7 @@ const ping = reactive({ count: 4, size: 56 });
 const tcp = reactive({ ports: '22,80,443', grab_banner: true });
 const trace = reactive({ max_hops: 30 });
 const svc = reactive({ protocol: 'ssh', port: 22 });
+watch(() => svc.protocol, (p) => { svc.port = p === 'ssh' ? 22 : 23; });
 
 function format(res, mode) {
   if (typeof res === 'string') return res;

@@ -1,57 +1,14 @@
-import csv
-import hashlib
-import io
-import ipaddress
-import json
 import re
-import socket
 import threading
 import time
-import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
-from pathlib import Path
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import logging
 logger = logging.getLogger(__name__)
-from django.conf import settings
-from django.db import IntegrityError
-from django.db.models import Q
-from django.db import connection
 from django.http import JsonResponse
-from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods
-from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
-)
-from ..utils import (
-    collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
-    backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
-    build_topology,
-    classify_connect_error,
-    collect_lldp_neighbors,
-    collect_aggregations,
-    collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
+    Device, _fmt_dt,
 )
 ALLOWED_NETMIKO_TYPES = {
     '',
@@ -100,14 +57,15 @@ _TOPO_TASK_TTL = 600
 _PORT_EXTRA_KEYS = {
     'members', 'lag_mode',
     'stack_group', 'stack_member', 'stack_priority',
+    'inUtil', 'outUtil',
 }
 _COLLECT_LOCKS = {}
 _COLLECT_LOCKS_GUARD = threading.Lock()
 
 
 def index(request):
-    """渲染平台首页（单页应用，前端通过 hash 路由切换模块）。"""
-    return render(request, 'base.html')
+    """内嵌服务根路径：前端由 Electron 桌面壳加载，此处仅返回服务信息。"""
+    return JsonResponse({'ok': True, 'service': 'network_automation', 'mode': 'desktop-embedded'})
 
 
 def _to_bool(v, default=False):
@@ -189,8 +147,7 @@ def _compute_device_status(d):
         )
         status = 'alarm' if is_alarm else 'online'
 
-    updated = (d.monitor_updated.strftime('%Y-%m-%d %H:%M:%S')
-               if d.monitor_updated else '')
+    updated = _fmt_dt(d.monitor_updated)
     return status, updated
 
 
@@ -217,6 +174,7 @@ def device_to_dict(d):
         'ip': d.ip_address,
         'port': d.port or 22,
         'type': d.device_category,
+        'netmiko_type': d.netmiko_type or '',
         'user': d.username,
         'vendor': d.vendor or '待识别',
         'serial': d.serial_number or '—',
@@ -301,8 +259,6 @@ def _guess_device_category(info):
             return 'router'
         if re.search(r'\b(ac|wlc|controller)\b', hostname):
             return 'ac'
-        if re.search(r'\b(ap|wap)\b', hostname):
-            return 'ap'
 
 
     if 'juniper' in text or 'junos' in text:
@@ -329,8 +285,6 @@ def _guess_device_category(info):
             return 'firewall'
         if re.search(r'\b(wlc|catalyst 9800|aireos|wireless controller)\b', text):
             return 'ac'
-        if re.search(r'\b(aironet|air-|ap)\b', text):
-            return 'ap'
         if re.search(r'\b(catalyst|nexus|switch)\b', text):
             return 'switch'
 
@@ -362,10 +316,6 @@ def _guess_device_category(info):
             (r'\b(access controller|wireless controller|wlc)\b', 10),
             (r'\b(ac\d{1,4})\b', 6),
         ],
-        'ap': [
-            (r'\b(access point|airengine|aironet)\b', 8),
-            (r'\b(wap\d{3,4}|ap\d{3,4})\b', 6),
-        ],
         'server': [
             (r'\b(server|centos|ubuntu|debian|red hat|windows)\b', 8),
             (r'\b(linux)\b', 4),
@@ -392,4 +342,4 @@ def _guess_device_category(info):
     if vendor in ('cisco', 'huawei', 'h3c', 'juniper', 'ruijie'):
         return 'switch'
 
-    return 'terminal'
+    return 'switch'

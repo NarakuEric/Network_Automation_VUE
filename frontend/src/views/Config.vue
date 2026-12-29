@@ -24,8 +24,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { onBeforeUnmount, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
 import DeviceSelect from '@/components/DeviceSelect.vue';
 import { useAppStore } from '@/store/app';
@@ -38,10 +38,17 @@ const command = ref('');
 const output = ref('');
 const busy = ref(false);
 
+const DANGER_RE = /(?:^|[;\n|&])\s*(?:reload|reboot|poweroff|halt|erase|delete|format|factory-reset|write\s+erase|clear\s+startup-config|reset\s+saved-configuration)\b/i;
+
 async function connect() {
   if (!deviceId.value) return ElMessage.warning('请先选择设备');
   busy.value = true;
   try {
+    // 切换设备前释放旧 SSH 会话，避免会话泄漏
+    if (sessionId.value) {
+      await api.post('/api/config/disconnect/', { session_id: sessionId.value }).catch(() => {});
+      sessionId.value = '';
+    }
     const res = await api.post('/api/config/connect/', { device_id: deviceId.value });
     sessionId.value = res.session_id;
     deviceType.value = res.device_type || '';
@@ -53,12 +60,24 @@ async function connect() {
 async function exec() {
   if (!sessionId.value || !command.value.trim()) return;
   const cmd = command.value.trim();
+  let confirm = false;
+  if (DANGER_RE.test(cmd)) {
+    try {
+      await ElMessageBox.confirm(
+        `即将下发可能影响设备运行或配置的命令：\n${cmd}\n\n请确认已核对目标设备与命令。`,
+        '危险命令二次确认',
+        { type: 'warning', confirmButtonText: '确认执行', cancelButtonText: '取消' },
+      );
+      confirm = true;
+    } catch { return; }
+  }
   busy.value = true;
   try {
-    const res = await api.post('/api/config/exec/', { session_id: sessionId.value, command: cmd });
+    const res = await api.post('/api/config/exec/', { session_id: sessionId.value, command: cmd, confirm });
     output.value += `\n$ ${cmd}\n${res.output || ''}${res.error ? '\n[错误] ' + res.error : ''}\n`;
     command.value = '';
-  } finally { busy.value = false; }
+  } catch { /* 错误由拦截器统一提示 */ }
+  finally { busy.value = false; }
 }
 
 async function save() {
@@ -78,6 +97,13 @@ function openTerminal() {
   const d = store.devices.find((x) => x.id === deviceId.value);
   store.openTerminal(d || { id: deviceId.value });
 }
+
+onBeforeUnmount(() => {
+  if (sessionId.value) {
+    api.post('/api/config/disconnect/', { session_id: sessionId.value }).catch(() => {});
+    sessionId.value = '';
+  }
+});
 </script>
 
 <style scoped>

@@ -1,133 +1,36 @@
-import csv
-import hashlib
-import io
-import ipaddress
-import json
-import re
-import socket
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import timedelta
-from pathlib import Path
-from decimal import Decimal, InvalidOperation
 import logging
 logger = logging.getLogger(__name__)
-from django.conf import settings
-from django.db import IntegrityError
-from django.db.models import Q
-from django.db import connection
 from django.http import JsonResponse
-from django.shortcuts import render
-from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from django.http import StreamingHttpResponse
-from django.db.models import F, Q, ExpressionWrapper, FloatField
-from netmiko import ConnectHandler
 from ..models import (
-    Device, CommandTemplate, CollectEvent,
-    DataCenter, Rack,
-    DevicePort, Subnet, IPRecord, IPChangeLog,
-    _fmt_dt, OidTemplate, BackupRecord,
-    BpfFilterTemplate, BpfScene,
+    Device,
 )
 from ..utils import (
-    collect_device_info,
-    open_config_session,
-    exec_config_command,
-    close_config_session,
-    save_config_on_session,
-    backup_device_config,
-    snmp_query,
-    icmp_ping,
-    tcp_port_probe,
-    icmp_traceroute,
-    ssh_probe,
-    telnet_probe,
     build_topology,
-    classify_connect_error,
-    collect_lldp_neighbors,
-    collect_aggregations,
-    collect_interface_rates,
-    DISABLED_ALGORITHMS_FOR_LEGACY,
 )
-ALLOWED_NETMIKO_TYPES = {
-    '',
-    'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
-    'huawei', 'huawei_vrp', 'huawei_vrp8', 'huawei_vrpv8',
-    'juniper_junos',
-    'hp_comware', 'h3c_comware',
-    'linux', 'linux_ssh',
-}
-VALID_IP_STATUS = ('used', 'free', 'reserved', 'conflict')
-_METRIC_FAIL_STATE = {}
-_METRIC_FAIL_LOCK = threading.Lock()
-_METRIC_FAIL_THRESHOLD = 3
-_METRIC_SKIP_SECONDS = 1800
-_DEVICE_SORT_MAP = {
-    'ip': 'ip_address',
-    'name': 'name',
-    'type': 'device_category',
-    'vendor': 'vendor',
-    'model': 'model',
-    'serial': 'serial_number',
-    'os': 'os_type',
-    'version': 'os_version',
-    'user': 'username',
-    'status': 'status',
-
-    'cpu': 'cpu_usage',
-    'mem': 'mem_usage',
-    'temp': 'temperature',
-    'fan': 'fan_status',
-    'power': 'power_status',
-    'uptime': 'uptime',
-
-    'asset_code': 'asset_code',
-    'lifecycle': 'lifecycle',
-    'warranty': 'warranty_until',
-    'purchase': 'purchase_date',
-    'owner': 'owner',
-    'department': 'department',
-    'supplier': 'supplier',
-    'price': 'price',
-}
-_TOPO_TASKS = {}  # task_id -> {status, started, finished, error, result}
-_TOPO_TASKS_LOCK = threading.Lock()
-_TOPO_TASK_TTL = 600
-_PORT_EXTRA_KEYS = {
-    'members', 'lag_mode',
-    'stack_group', 'stack_member', 'stack_priority',
-}
-_COLLECT_LOCKS = {}
-_COLLECT_LOCKS_GUARD = threading.Lock()
-
+from .common import _TOPO_TASKS, _TOPO_TASKS_LOCK, _TOPO_TASK_TTL
 
 def _refresh_node_status(nodes):
     """
-    从数据库重新读取设备状态，覆盖 nodes 里的 status 字段。
-
-    背景：
-        拓扑结构（links / device_neighbors / 节点基础信息）可以缓存 1 小时，
-        但节点状态（online / alarm / offline）应该每次请求时都反映最新的
-        设备监控数据，否则设备上下线后需要重新采集整个拓扑才能看到变化。
-
-    参数：
-        nodes: build_topology() 返回的节点列表（会就地修改其 status）
+    从数据库重新读取设备状态，返回带最新 status 的节点副本（不就地修改缓存）。
     """
     from .common import _compute_device_status
     if not nodes:
-        return
+        return []
 
     devices = {d.ip_address: d for d in Device.objects.filter(is_managed=True)}
 
+    out = []
     for n in nodes:
         d = devices.get(n['id'])
+        item = dict(n)
         if d:
-            status, _ = _compute_device_status(d)
-            n['status'] = status
+            item['status'] = _compute_device_status(d)[0]
+        out.append(item)
+    return out
 
 
 def _cleanup_old_topo_tasks():
@@ -159,7 +62,7 @@ def _run_topo_task(task_id):
                     'result': result,
                 })
     except Exception as e:
-        print(f'[topo-task] 采集失败: {e}')
+        logger.info(f'[topo-task] 采集失败: {e}')
         with _TOPO_TASKS_LOCK:
             t = _TOPO_TASKS.get(task_id)
             if t:
@@ -173,7 +76,6 @@ def _run_topo_task(task_id):
 @require_http_methods(['GET'])
 def api_lldp_topology(request):
     force = request.GET.get('force') == '1'
-    refresh_status = request.GET.get('refresh_status') == '1'
 
     if force:
         _cleanup_old_topo_tasks()
@@ -215,24 +117,23 @@ def api_lldp_topology(request):
     except Exception as e:
         return JsonResponse({'ok': False, 'error': str(e)}, status=500)
 
-    _refresh_node_status(data['nodes'])
+    nodes = _refresh_node_status(data['nodes'])
 
     current_ips = set(Device.objects.filter(is_managed=True).values_list('ip_address', flat=True))
 
-    data['nodes'] = [n for n in data['nodes'] if n.get('ip') in current_ips]
-    data['links'] = [l for l in data['links'] if l.get('source') in current_ips and l.get('target') in current_ips]
+    nodes = [n for n in nodes if n.get('ip') in current_ips]
+    links = [l for l in data['links'] if l.get('source') in current_ips and l.get('target') in current_ips]
 
     filtered_neighbors = {}
     for k, v in data.get('device_neighbors', {}).items():
         if k in current_ips:
             filtered_neighbors[k] = v
-    data['device_neighbors'] = filtered_neighbors
 
     return JsonResponse({
         'ok': True,
-        'nodes': data['nodes'],
-        'links': data['links'],
-        'device_neighbors': data.get('device_neighbors', {}),
+        'nodes': nodes,
+        'links': links,
+        'device_neighbors': filtered_neighbors,
     })
 
 
@@ -275,9 +176,7 @@ def api_lldp_topology_status(request):
         })
 
     result = t.get('result') or {}
-    nodes = result.get('nodes', [])
-
-    _refresh_node_status(nodes)
+    nodes = _refresh_node_status(result.get('nodes', []))
 
     current_ips = set(Device.objects.filter(is_managed=True).values_list('ip_address', flat=True))
     nodes = [n for n in nodes if n.get('ip') in current_ips]

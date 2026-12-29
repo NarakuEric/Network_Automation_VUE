@@ -1,7 +1,7 @@
 <template>
   <div>
     <h2 class="page-title">信息数据管理</h2>
-    <p class="page-desc">维护多厂商命令模板、OID 字典库与采集事件（旧库种子数据已迁移）</p>
+    <p class="page-desc">维护多厂商命令模板、OID 字典库与采集事件</p>
 
     <el-tabs v-model="tab">
       <el-tab-pane label="命令模板" name="commands">
@@ -139,7 +139,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
 
@@ -224,6 +224,6 @@ async function delEvent(row) {
   await api.post('/api/events/delete/', { ids: [row.id] }); okMessage('已删除'); load();
 }
 
-watch(tab, (v) => { if (v === 'oids') load(); });
+// OID 已在 onMounted 时随 load() 一次加载，切换标签不再重复请求三个接口
 onMounted(load);
 </script>

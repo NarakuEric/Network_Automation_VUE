@@ -1,3 +1,4 @@
+import logging
 import platform
 import re
 import socket
@@ -7,80 +8,115 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
+from pathlib import Path
 
 import paramiko
 from cryptography.exceptions import InvalidSignature as _InvalidSignature
 from cryptography.hazmat.primitives import hashes as _hashes
 from cryptography.hazmat.primitives.asymmetric import padding as _padding
-from netmiko import  SSHDetect
+from netmiko import SSHDetect
 from netmiko.exceptions import (
     NetmikoAuthenticationException,
     NetmikoTimeoutException,
 )
 from paramiko.rsakey import RSAKey
 
-from django.utils import timezone
+logger = logging.getLogger(__name__)
 
+# 现代算法优先；老旧算法仅置末尾以兼容存量网络设备，不再作为首选
 _key_info = getattr(paramiko.Transport, '_key_info', {})
 if 'ssh-rsa' not in _key_info:
     _key_info['ssh-rsa'] = RSAKey
 
 paramiko.Transport._preferred_keys = (
-    'ssh-rsa', 'ssh-dss',
-    'rsa-sha2-512', 'rsa-sha2-256',
-    'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521',
     'ssh-ed25519',
+    'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521',
+    'rsa-sha2-512', 'rsa-sha2-256',
+    'ssh-rsa',
 )
 
 paramiko.Transport._preferred_kex = (
-    'diffie-hellman-group1-sha1',
+    'curve25519-sha256', 'curve25519-sha256@libssh.org',
+    'ecdh-sha2-nistp256', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp521',
+    'diffie-hellman-group16-sha512', 'diffie-hellman-group14-sha256',
+    'diffie-hellman-group-exchange-sha256',
     'diffie-hellman-group14-sha1',
     'diffie-hellman-group-exchange-sha1',
-    'curve25519-sha256@libssh.org',
-    'curve25519-sha256',
-    'ecdh-sha2-nistp256',
-    'ecdh-sha2-nistp384',
-    'ecdh-sha2-nistp521',
-    'diffie-hellman-group-exchange-sha256',
-    'diffie-hellman-group16-sha512',
-    'diffie-hellman-group14-sha256',
+    'diffie-hellman-group1-sha1',
 )
 
 paramiko.Transport._preferred_ciphers = (
-    'aes128-ctr', 'aes192-ctr', 'aes256-ctr',
-    'aes128-cbc', 'aes192-cbc', 'aes256-cbc', '3des-cbc',
+    'aes256-ctr', 'aes192-ctr', 'aes128-ctr',
+    'aes256-cbc', 'aes192-cbc', 'aes128-cbc', '3des-cbc',
 )
 paramiko.Transport._preferred_macs = (
-    'hmac-sha2-256', 'hmac-sha2-512', 'hmac-sha1', 'hmac-md5',
+    'hmac-sha2-512', 'hmac-sha2-256', 'hmac-sha1', 'hmac-md5',
 )
-
-print(f'[ssh-patch] 当前 Paramiko 版本: {getattr(paramiko, "__version__", "unknown")}')
 
 
 def _patched_rsa_verify_ssh_sig(self, data, msg):
+    """按声明的签名算法严格校验 RSA 签名，禁止 SHA-1 降级伪装。"""
     try:
-        msg.get_text()
-    except Exception:
-        return False
-    try:
+        sig_alg = msg.get_text()
         sig = msg.get_binary()
     except Exception:
         return False
     key_obj = getattr(self, 'key', None)
     if key_obj is None:
         return False
-    for hash_alg in (_hashes.SHA256(), _hashes.SHA512(), _hashes.SHA1()):
-        try:
-            key_obj.verify(sig, data, _padding.PKCS1v15(), hash_alg)
-            return True
-        except _InvalidSignature:
-            continue
-        except Exception:
-            continue
-    return False
+    hash_alg = {
+        'rsa-sha2-256': _hashes.SHA256(),
+        'rsa-sha2-512': _hashes.SHA512(),
+        'ssh-rsa': _hashes.SHA1(),
+    }.get(sig_alg)
+    if hash_alg is None:
+        return False
+    try:
+        key_obj.verify(sig, data, _padding.PKCS1v15(), hash_alg)
+        return True
+    except (_InvalidSignature, ValueError, TypeError):
+        return False
 
 
 RSAKey.verify_ssh_sig = _patched_rsa_verify_ssh_sig
+
+
+def known_hosts_path():
+    """主机密钥指纹库，与数据库/密钥同在 userData 下持久化。"""
+    from django.conf import settings
+    return Path(getattr(settings, 'NAOP_DATA_DIR', '.')) / 'known_hosts'
+
+
+class _TrustOnFirstUsePolicy(paramiko.MissingHostKeyPolicy):
+    """首次连接记录主机指纹，后续指纹变化则拒绝，抵抗中间人攻击。"""
+
+    def __init__(self, host_keys, path):
+        self.host_keys = host_keys
+        self.path = path
+
+    def missing_host_key(self, client, hostname, key):
+        self.host_keys.add(hostname, key)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.host_keys.save(str(self.path))
+        except OSError as e:
+            logger.warning('保存 known_hosts 失败: %s', e)
+        logger.info('已记录新主机密钥指纹 %s: %s', hostname, key.get_fingerlogger.info().hex())
+
+
+def make_ssh_client():
+    """创建带主机密钥校验的 SSH 客户端（首次信任、变更拒绝）。"""
+    path = known_hosts_path()
+    host_keys = paramiko.HostKeys()
+    try:
+        if path.exists():
+            host_keys.load(str(path))
+    except Exception as e:
+        logger.warning('读取 known_hosts 失败: %s', e)
+    client = paramiko.SSHClient()
+    client.load_host_keys(str(path)) if path.exists() else None
+    client.set_missing_host_key_policy(_TrustOnFirstUsePolicy(host_keys, path))
+    return client
 
 
 VENDOR_MAP = {
@@ -209,10 +245,10 @@ def _guess_device_by_prompt(ip, username, password, port=22, timeout=15):
             disabled_algorithms=DISABLED_ALGORITHMS_FOR_LEGACY,
         )
         prompt = conn.find_prompt()
-        print(f'[detect] terminal_server 连上，prompt = {prompt!r}')
+        logger.info(f'[detect] terminal_server 连上，prompt = {prompt!r}')
         conn.disconnect()
     except Exception as e:
-        print(f'[detect] terminal_server 尝试失败: {e}')
+        logger.info(f'[detect] terminal_server 尝试失败: {e}')
         last_exc = e
 
     if not prompt:
@@ -221,7 +257,7 @@ def _guess_device_by_prompt(ip, username, password, port=22, timeout=15):
         return None
 
     if re.match(r'^[\w\-\.]+@[\w\-\.]+[>%#]\s*$', prompt):
-        print('[detect] prompt 匹配 Juniper → juniper_junos')
+        logger.info('[detect] prompt 匹配 Juniper → juniper_junos')
         return 'juniper_junos'
 
     if re.match(r'^[<\[]~?[\w\-\.]+[>\]]\s*$', prompt):
@@ -237,27 +273,27 @@ def _guess_device_by_prompt(ip, username, password, port=22, timeout=15):
 
             out_lower = out.lower()
             if 'comware' in out_lower or 'h3c' in out_lower:
-                print('[detect] 确认 H3C → hp_comware')
+                logger.info('[detect] 确认 H3C → hp_comware')
                 return 'hp_comware'
             elif 'vrp' in out_lower or 'huawei' in out_lower or 'yunshan' in out_lower:
-                print('[detect] 确认 Huawei → huawei')
+                logger.info('[detect] 确认 Huawei → huawei')
                 return 'huawei'
             else:
-                print('[detect] 无法区分 H3C/Huawei，默认 hp_comware')
+                logger.info('[detect] 无法区分 H3C/Huawei，默认 hp_comware')
                 return 'hp_comware'
         except Exception as e:
-            print(f'[detect] H3C/Huawei 区分失败: {e}')
+            logger.info(f'[detect] H3C/Huawei 区分失败: {e}')
             return 'hp_comware'
 
     if re.match(r'^[\w\-\.]+(\([\w\-\./]+\))?[>#]\s*$', prompt):
-        print('[detect] prompt 匹配 Cisco → cisco_ios')
+        logger.info('[detect] prompt 匹配 Cisco → cisco_ios')
         return 'cisco_ios'
 
     if re.match(r'^[\w\-\.]+@[\w\-\.]+:[^\s]*[#\$]\s*$', prompt):
-        print('[detect] prompt 匹配 Linux → linux')
+        logger.info('[detect] prompt 匹配 Linux → linux')
         return 'linux'
 
-    print(f'[detect] prompt 无法识别厂商: {prompt!r}')
+    logger.info(f'[detect] prompt 无法识别厂商: {prompt!r}')
     return None
 
 
@@ -279,10 +315,10 @@ def _detect_device_type(ip, username, password, port=22, timeout=15):
         if device_type:
             return device_type
     except Exception as e:
-        print(f'[detect] SSHDetect 异常: {e}')
+        logger.info(f'[detect] SSHDetect 异常: {e}')
         ssh_detect_error = e
 
-    print('[detect] SSHDetect 失败，尝试 prompt 兜底识别…')
+    logger.info('[detect] SSHDetect 失败，尝试 prompt 兜底识别…')
     try:
         device_type = _guess_device_by_prompt(
             ip, username, password, port, timeout,
@@ -325,7 +361,7 @@ def collect_device_info(ip, username, password, port=22, device_type=None,
         except Exception as e:
             last_err = e
             if 'Error reading SSH protocol banner' in str(e):
-                print(f'[SSH] {ip} 读取 Banner 失败 (10054)，正在重试 {attempt + 1}/3...')
+                logger.info(f'[SSH] {ip} 读取 Banner 失败 (10054)，正在重试 {attempt + 1}/3...')
                 time.sleep(2)
             else:
                 raise e
@@ -406,7 +442,7 @@ def enable_lldp(conn, device_type):
 
     cmds = _find_lldp_cmds(device_type)
     if not cmds:
-        print(f'[LLDP] 无 {device_type} 对应的 LLDP 命令，跳过')
+        logger.info(f'[LLDP] 无 {device_type} 对应的 LLDP 命令，跳过')
         return False
 
     try:
@@ -416,13 +452,13 @@ def enable_lldp(conn, device_type):
             )
 
             if _lldp_output_ok(out):
-                print('[LLDP] 使用 system-view immediately（单阶段，不 commit）')
+                logger.info('[LLDP] 使用 system-view immediately（单阶段，不 commit）')
                 out += conn.send_command_timing(
                     'lldp enable', read_timeout=15,
                 )
                 out += conn.send_command_timing('return', read_timeout=15)
             else:
-                print('[LLDP] 设备不支持 system-view immediately，'
+                logger.info('[LLDP] 设备不支持 system-view immediately，'
                       '回退到 system-view + commit')
                 out = conn.send_command_timing('system-view', read_timeout=15)
                 out += conn.send_command_timing(
@@ -432,7 +468,7 @@ def enable_lldp(conn, device_type):
                 out += conn.send_command_timing('return', read_timeout=15)
 
         elif device_type == 'cisco_xr':
-            print('[LLDP] 使用 configure + commit（XR 候选配置）')
+            logger.info('[LLDP] 使用 configure + commit（XR 候选配置）')
             out = conn.send_command_timing('configure', read_timeout=15)
             out += conn.send_command_timing('lldp', read_timeout=15)
             out += conn.send_command_timing('commit', read_timeout=30)
@@ -441,15 +477,15 @@ def enable_lldp(conn, device_type):
         else:
             out = conn.send_config_set(cmds, read_timeout=30)
 
-        print(f'[LLDP] {device_type} 下发:\n{out}')
+        logger.info(f'[LLDP] {device_type} 下发:\n{out}')
 
         if not _lldp_output_ok(out):
-            print(f'[LLDP] {device_type} 设备回显含报错，视为失败')
+            logger.info(f'[LLDP] {device_type} 设备回显含报错，视为失败')
             return False
         return True
 
     except Exception as e:
-        print(f'[LLDP] 下发失败 ({device_type}): {e}')
+        logger.info(f'[LLDP] 下发失败 ({device_type}): {e}')
         return False
 
 
@@ -467,7 +503,7 @@ def _enable_lldp_linux(conn):
             return False
         return True
     except Exception as e:
-        print(f'[LLDP] Linux 开启失败: {e}')
+        logger.info(f'[LLDP] Linux 开启失败: {e}')
         return False
 
 
@@ -563,7 +599,7 @@ def _parse_huawei(conn, info):
     )
     if is_vrp8 and info.get('netmiko_type') in ('huawei', 'huawei_vrp'):
         info['netmiko_type'] = 'huawei_vrpv8'
-        print('[parse-huawei] 识别为 VRP8，修正 netmiko_type → huawei_vrpv8')
+        logger.info('[parse-huawei] 识别为 VRP8，修正 netmiko_type → huawei_vrpv8')
 
     model_candidates = []
     ver_candidates = []
@@ -719,16 +755,11 @@ def collect_monitor_metrics(conn, device_type):
         elif device_type.startswith(('hp', 'h3c')):
             _metrics_h3c(conn, m)
     except Exception as e:
-        print(f'[监控] 采集异常 ({device_type}): {e}')
+        logger.info(f'[监控] 采集异常 ({device_type}): {e}')
     return m
 
 
 def _metrics_huawei(conn, m):
-    try:
-        _dev_name = getattr(conn, 'host', '?')
-    except Exception:
-        _dev_name = '?'
-
     out = _send(conn, 'display cpu-usage')
 
     cpu_val = None
@@ -737,7 +768,7 @@ def _metrics_huawei(conn, m):
                    out, re.IGNORECASE)
     if mm:
         cpu_val = _to_float(mm.group(1))
-        print(f'[cpu] 格式1（NE: System cpu use rate is）命中: {cpu_val}%')
+        logger.info(f'[cpu] 格式1（NE: System cpu use rate is）命中: {cpu_val}%')
 
     if cpu_val is None:
         mm = re.search(
@@ -745,7 +776,7 @@ def _metrics_huawei(conn, m):
             out, re.IGNORECASE)
         if mm:
             cpu_val = _to_float(mm.group(1))
-            print(f'[cpu] 格式2（CE: System CPU Using Percentage）命中: {cpu_val}%')
+            logger.info(f'[cpu] 格式2（CE: System CPU Using Percentage）命中: {cpu_val}%')
 
     if cpu_val is None:
         mm = re.search(
@@ -753,14 +784,14 @@ def _metrics_huawei(conn, m):
             out, re.IGNORECASE)
         if mm:
             cpu_val = _to_float(mm.group(1))
-            print(f'[cpu] 格式3（VRP5: Cpu utilization for five seconds）命中: {cpu_val}%')
+            logger.info(f'[cpu] 格式3（VRP5: Cpu utilization for five seconds）命中: {cpu_val}%')
 
     if cpu_val is None:
         mm = re.search(r'(?<!Max\s)CPU\s+Usage\s*(?:Is)?\s*:\s*(\d+)\s*%',
                        out, re.IGNORECASE)
         if mm:
             cpu_val = _to_float(mm.group(1))
-            print(f'[cpu] 格式4（VRP5: CPU Usage）命中: {cpu_val}%')
+            logger.info(f'[cpu] 格式4（VRP5: CPU Usage）命中: {cpu_val}%')
 
     if cpu_val is None:
         core_values = []
@@ -770,12 +801,12 @@ def _metrics_huawei(conn, m):
                 core_values.append(int(m2.group(1)))
         if core_values:
             cpu_val = round(sum(core_values) / len(core_values), 1)
-            print(f'[cpu] 格式5（NE 多核表格）：{len(core_values)} 核，'
+            logger.info(f'[cpu] 格式5（NE 多核表格）：{len(core_values)} 核，'
                   f'各核 Current = {core_values}，平均 = {cpu_val}%')
 
     if cpu_val is None:
-        print('[cpu] ⚠ 未解析出 CPU，display cpu-usage 前 400 字符:')
-        print(out[:400])
+        logger.info('[cpu] ⚠ 未解析出 CPU，display cpu-usage 前 400 字符:')
+        logger.info(out[:400])
 
     m['cpu'] = cpu_val
 
@@ -787,14 +818,14 @@ def _metrics_huawei(conn, m):
                    out, re.IGNORECASE)
     if mm:
         mem_val = _to_float(mm.group(1))
-        print(f'[mem] 格式1 命中: {mem_val}%')
+        logger.info(f'[mem] 格式1 命中: {mem_val}%')
 
     if mem_val is None:
         mm = re.search(r'Memory Using Percentage[^\d]*(\d+)\s*%',
                        out, re.IGNORECASE)
         if mm:
             mem_val = _to_float(mm.group(1))
-            print(f'[mem] 格式2 兜底命中: {mem_val}%')
+            logger.info(f'[mem] 格式2 兜底命中: {mem_val}%')
 
     if mem_val is None:
         out2 = _send(conn, 'display memory')
@@ -810,13 +841,13 @@ def _metrics_huawei(conn, m):
                            out2, re.IGNORECASE)
         if mm:
             mem_val = _to_float(mm.group(1))
-            print(f'[mem] 格式3（display memory）命中: {mem_val}%')
+            logger.info(f'[mem] 格式3（display memory）命中: {mem_val}%')
             out = out2
 
     if mem_val is None:
-        print('[mem] 未解析出 MEM，display memory-usage 前 300 字符:')
-        print(out[:300])
-        print('[mem] 原始输出结束')
+        logger.info('[mem] 未解析出 MEM，display memory-usage 前 300 字符:')
+        logger.info(out[:300])
+        logger.info('[mem] 原始输出结束')
 
     m['mem'] = mem_val
 
@@ -959,7 +990,7 @@ def _metrics_juniper(conn, m):
             if mm:
                 m['uptime'] = 'since ' + mm.group(1).strip()
     except Exception as e:
-        print(f'[Juniper 指标] routing-engine 异常: {e}')
+        logger.info(f'[Juniper 指标] routing-engine 异常: {e}')
 
     try:
         out = conn.send_command('show chassis environment', read_timeout=20)
@@ -981,7 +1012,7 @@ def _metrics_juniper(conn, m):
         elif 'Power' in out:
             m['power'] = 'warn'
     except Exception as e:
-        print(f'[Juniper 指标] environment 异常: {e}')
+        logger.info(f'[Juniper 指标] environment 异常: {e}')
 
 
 def _metrics_linux(conn, m):
@@ -1048,6 +1079,8 @@ def _metrics_h3c(conn, m):
 
 _CONFIG_SESSIONS = {}
 _SESSION_LOCK = threading.Lock()
+_SESSION_EXEC_LOCKS = {}
+_SESSION_EXEC_GUARD = threading.Lock()
 SESSION_TTL = 10 * 60
 
 _YN_PATTERN = re.compile(
@@ -1056,9 +1089,51 @@ _YN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# 仅保存/提交类交互命令允许自动回复 Y；删除、重启等破坏性命令必须显式确认
+_SAFE_SAVE_CMD_RE = re.compile(
+    r'^\s*(?:commit|save|write(?:\s+mem(?:ory)?)?|'
+    r'copy\s+run(?:ning-config)?\s+start(?:up-config)?)\b',
+    re.IGNORECASE,
+)
+
+DANGER_COMMAND_RE = re.compile(
+    r'(?:^|[;\n|&])\s*(?:reload|reboot|poweroff|halt|erase|delete|format|'
+    r'factory-reset|write\s+erase|clear\s+startup-config|'
+    r'reset\s+saved-configuration|undo\s+save|undo\s+startup-config)\b',
+    re.IGNORECASE,
+)
+
+READONLY_COMMAND_RE = re.compile(
+    r'^\s*(?:show|display|get|cat|df|free|uptime|uname|whoami|pwd|ls|'
+    r'ip\s+(?:addr|address|route|link|neigh)|netstat|ss|ps|ping|'
+    r'traceroute|tracert)\b',
+    re.IGNORECASE,
+)
+
+_COMMAND_CHAIN_RE = re.compile(r'[;\n|&]')
+
+
+def is_dangerous_command(command):
+    """判断配置命令是否为需要二次确认的破坏性操作。"""
+    text = str(command or '').strip()
+    return bool(DANGER_COMMAND_RE.search(text))
+
+
+def is_readonly_command(command):
+    """信息采集事件仅允许只读查询命令，禁止命令拼接。"""
+    text = str(command or '').strip()
+    if not text or _COMMAND_CHAIN_RE.search(text):
+        return False
+    return bool(READONLY_COMMAND_RE.match(text))
+
+
+def _session_exec_lock(session_id):
+    with _SESSION_EXEC_GUARD:
+        return _SESSION_EXEC_LOCKS.setdefault(session_id, threading.Lock())
+
 
 def _send_with_confirm(conn, command, timeout=60, max_confirm=3,
-                       initial_timeout=30):
+                       initial_timeout=30, allow_confirm=False):
     out = conn.send_command_timing(
         command,
         read_timeout=initial_timeout,
@@ -1066,16 +1141,17 @@ def _send_with_confirm(conn, command, timeout=60, max_confirm=3,
         strip_command=False,
     )
 
-    for _ in range(max_confirm):
-        if _YN_PATTERN.search(out):
-            out += '\n' + conn.send_command_timing(
-                'Y',
-                read_timeout=timeout,
-                strip_prompt=False,
-                strip_command=False,
-            )
-        else:
-            break
+    if allow_confirm:
+        for _ in range(max_confirm):
+            if _YN_PATTERN.search(out):
+                out += '\n' + conn.send_command_timing(
+                    'Y',
+                    read_timeout=timeout,
+                    strip_prompt=False,
+                    strip_command=False,
+                )
+            else:
+                break
 
     return out
 
@@ -1146,64 +1222,36 @@ def open_config_session(device):
     return session_id, elapsed, device_type, cli
 
 
-_INTERACTIVE_CMD_RE = re.compile(
-    r'^\s*('
-    r'commit|save|write(\s+mem(ory)?)?|'
-    r'copy\s+run(ning-config)?\s+start(up-config)?|'
-    r'erase|delete|format|reload|reboot|rollback|'
-    r'undo\s+|no\s+|install|upgrade|patch|factory-reset'
-    r')\b',
-    re.IGNORECASE,
-)
+_INTERACTIVE_CMD_RE = _SAFE_SAVE_CMD_RE
 
 
-def exec_config_command(session_id, command):
+def exec_config_command(session_id, command, confirm_danger=False):
     sess = _CONFIG_SESSIONS.get(session_id)
     if not sess:
         raise RuntimeError('会话不存在或已过期，请重新连接')
 
-    sess['created'] = time.time()
-    conn = sess['conn']
-    dtype = sess['device_type']
+    if is_dangerous_command(command) and not confirm_danger:
+        raise PermissionError('该命令可能影响设备运行或配置，请确认后再执行')
 
-    if dtype.startswith('huawei'):
-        expect = r'[<\[]~?[^<>\[\]\r\n]+[>\]]\s*$'
-    elif dtype.startswith('cisco'):
-        expect = r'[\w\-\./@:]+(\([\w\-\./:]+\))?[#>]\s*$'
-    elif dtype.startswith('juniper'):
-        expect = r'[\w\-\.@:]+[>%#]\s*$'
-    elif dtype.startswith(('hp', 'h3c')):
-        expect = r'[<\[]~?[^<>\[\]\r\n]+[>\]]\s*$'
-    else:
-        expect = r'[>#\$]\s*$'
+    with _session_exec_lock(session_id):
+        sess['created'] = time.time()
+        conn = sess['conn']
 
-    try:
-        if _INTERACTIVE_CMD_RE.match(command.strip()):
-            output = _send_with_confirm(conn, command, timeout=60)
-        else:
-            output = conn.send_command_timing(
-                command,
-                read_timeout=15,
-                strip_prompt=False,
-                strip_command=False,
-            )
-    except Exception as e:
-        raise RuntimeError(f'命令执行失败：{e}')
-
-    if _YN_PATTERN.search(output) and not _INTERACTIVE_CMD_RE.match(command.strip()):
         try:
-            more = conn.send_command(
-                'Y',
-                expect_string=expect,
-                read_timeout=30,
-                strip_prompt=False,
-                strip_command=False,
-            )
-            output = output + '\n' + more
-        except Exception:
-            pass
+            if _SAFE_SAVE_CMD_RE.match(command.strip()):
+                output = _send_with_confirm(conn, command, timeout=60, allow_confirm=True)
+            else:
+                output = conn.send_command_timing(
+                    command,
+                    read_timeout=15,
+                    strip_prompt=False,
+                    strip_command=False,
+                )
+        except Exception as e:
+            raise RuntimeError(f'命令执行失败：{e}')
 
-    return output
+        # 非保存命令出现的确认提示不再自动回复 Y，避免误操作
+        return output
 
 
 def save_config_on_session(session_id):
@@ -1211,17 +1259,21 @@ def save_config_on_session(session_id):
     if not sess:
         raise RuntimeError('会话不存在或已过期，请重新连接')
 
-    sess['created'] = time.time()
-    conn = sess['conn']
-    dtype = sess['device_type']
+    with _session_exec_lock(session_id):
+        sess['created'] = time.time()
+        conn = sess['conn']
+        dtype = sess['device_type']
+        return _save_config_on_conn(conn, dtype)
 
+
+def _save_config_on_conn(conn, dtype):
     try:
         if dtype.startswith('juniper'):
-            return _send_with_confirm(conn, 'commit', timeout=60)
+            return _send_with_confirm(conn, 'commit', timeout=60, allow_confirm=True)
 
         if dtype.startswith('cisco'):
             if 'xr' in dtype:
-                out = _send_with_confirm(conn, 'commit', timeout=60)
+                out = _send_with_confirm(conn, 'commit', timeout=60, allow_confirm=True)
                 out += '\n' + conn.send_command_timing(
                     'end', read_timeout=15,
                     strip_prompt=False, strip_command=False,
@@ -1235,6 +1287,7 @@ def save_config_on_session(session_id):
                 )
                 out += '\n' + _send_with_confirm(
                     conn, 'copy running-config startup-config', timeout=30,
+                    allow_confirm=True,
                 )
                 return out
 
@@ -1242,14 +1295,14 @@ def save_config_on_session(session_id):
                 'end', read_timeout=15,
                 strip_prompt=False, strip_command=False,
             )
-            out += '\n' + _send_with_confirm(conn, 'write memory', timeout=30)
+            out += '\n' + _send_with_confirm(conn, 'write memory', timeout=30, allow_confirm=True)
             return out
 
         if dtype.startswith('huawei'):
             out = ''
 
             if dtype in ('huawei_vrp8', 'huawei_vrpv8'):
-                out += _send_with_confirm(conn, 'commit', timeout=60)
+                out += _send_with_confirm(conn, 'commit', timeout=60, allow_confirm=True)
                 out += '\n'
 
             out += conn.send_command_timing(
@@ -1258,7 +1311,7 @@ def save_config_on_session(session_id):
             )
             out += '\n'
 
-            out += _send_with_confirm(conn, 'save', timeout=30)
+            out += _send_with_confirm(conn, 'save', timeout=30, allow_confirm=True)
             return out
 
         if dtype.startswith(('hp', 'h3c')):
@@ -1266,7 +1319,7 @@ def save_config_on_session(session_id):
                 'return', read_timeout=15,
                 strip_prompt=False, strip_command=False,
             )
-            out += '\n' + _send_with_confirm(conn, 'save', timeout=30)
+            out += '\n' + _send_with_confirm(conn, 'save', timeout=30, allow_confirm=True)
             return out
 
         return conn.save_config()
@@ -1412,112 +1465,274 @@ def snmp_query(ip, oid, version='2c', community='public',
                v3_auth_proto='MD5', v3_auth_pass='',
                v3_priv_proto='DES', v3_priv_pass='',
                operation='get', timeout=2, retries=1):
+    """SNMP 探测：v1/v2c 用纯 Python 标准库 BER 编解码，v3 优先使用本机 net-snmp 命令行。"""
     start = time.time()
-    total_timeout = timeout * (retries + 1) + 5
 
+    def elapsed_ms():
+        return int((time.time() - start) * 1000)
+
+    # v1/v2c：纯 Python 标准库 BER 编解码，EXE 内无需 net-snmp 或第三方依赖
+    if str(version) != '3':
+        return _snmp_v1v2c_query(
+            ip, oid, version=version, community=community,
+            operation=operation, timeout=timeout, retries=retries,
+            start=start,
+        )
+
+    # v3：严格校验 IP/OID，防止以 '-' 开头的参数被解析为命令行选项
+    import ipaddress
+    try:
+        ipaddress.ip_address(str(ip).strip())
+    except ValueError:
+        return {'ok': False, 'error': '目标 IP 格式无效', 'elapsed': elapsed_ms()}
+    if not re.match(r'^\.?\d+(?:\.\d+)+$', str(oid).strip()):
+        return {'ok': False, 'error': 'OID 格式无效（需为数字点分形式）', 'elapsed': elapsed_ms()}
+    if v3_level not in ('noAuthNoPriv', 'authNoPriv', 'authPriv'):
+        return {'ok': False, 'error': 'SNMPv3 安全级别无效', 'elapsed': elapsed_ms()}
+    if v3_auth_proto not in ('MD5', 'SHA', 'SHA-224', 'SHA-256', 'SHA-384', 'SHA-512'):
+        return {'ok': False, 'error': 'SNMPv3 认证协议无效', 'elapsed': elapsed_ms()}
+    if v3_priv_proto not in ('DES', 'AES', 'AES-192', 'AES-256'):
+        return {'ok': False, 'error': 'SNMPv3 加密协议无效', 'elapsed': elapsed_ms()}
+
+    # v3：若本机装有 net-snmp 则沿用命令行，否则给出明确提示
+    bin_name = 'snmpwalk' if operation == 'walk' else ('snmpgetnext' if operation == 'getnext' else 'snmpget')
+    cmd = [bin_name, '-v', '3', '-l', v3_level, '-u', v3_user or '']
+    if v3_level in ('authNoPriv', 'authPriv'):
+        cmd += ['-a', v3_auth_proto, '-A', v3_auth_pass or '']
+    if v3_level == 'authPriv':
+        cmd += ['-x', v3_priv_proto, '-X', v3_priv_pass or '']
+    cmd += ['-t', str(max(1, min(10, int(timeout)))), '-r', str(max(0, min(3, int(retries)))), '-On', f'{ip}:161', oid]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout * (retries + 1) + 5)
+    except FileNotFoundError:
+        return {'ok': False, 'error': f'SNMPv3 需要本机安装 net-snmp（{bin_name}）；SNMP v1/v2c 内置无需安装'}
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'error': f'Timeout：设备 {ip} 无响应（检查 IP / 用户 / ACL / 防火墙）', 'elapsed': elapsed_ms()}
+
+    if result.returncode != 0:
+        return {'ok': False, 'error': _friendly_snmp_error((result.stderr or result.stdout or '').strip(), ip, version, v3_user), 'elapsed': elapsed_ms()}
+    stdout = (result.stdout or '').strip()
     if operation == 'walk':
-        bin_name = 'snmpwalk'
-    elif operation == 'getnext':
-        bin_name = 'snmpgetnext'
+        rows = []
+        for line in stdout.splitlines():
+            m = re.match(r'^(\S+)\s*=\s*(\S+):\s*(.*)$', line.rstrip())
+            if m:
+                rows.append({'oid': m.group(1), 'type': m.group(2), 'value': _clean_snmp_value(m.group(3))})
+            elif rows:
+                rows[-1]['value'] += '\n' + line
+        return {'ok': True, 'operation': 'walk', 'results': rows, 'count': len(rows), 'elapsed': elapsed_ms()}
+    m = re.match(r'^(\S+)\s*=\s*(\S+):\s*(.*)$', stdout)
+    if m:
+        return {'ok': True, 'operation': operation, 'oid': m.group(1), 'type': m.group(2), 'value': _clean_snmp_value(m.group(3)), 'elapsed': elapsed_ms()}
+    return {'ok': False, 'error': '无返回数据（设备可能不支持该 OID）', 'elapsed': elapsed_ms()}
+
+
+def _ber_len(n):
+    if n < 0x80:
+        return bytes([n])
+    b = n.to_bytes((n.bit_length() + 7) // 8, 'big')
+    return bytes([0x80 | len(b)]) + b
+
+
+def _ber_tlv(tag, content):
+    return bytes([tag]) + _ber_len(len(content)) + content
+
+
+def _ber_int(value, tag=0x02):
+    if value == 0:
+        raw = b'\x00'
+    elif value > 0:
+        raw = value.to_bytes((value.bit_length() + 8) // 8, 'big')
     else:
-        bin_name = 'snmpget'
+        n = (-value).to_bytes(((-value).bit_length() + 7) // 8, 'big')
+        raw = bytes(b ^ 0xFF for b in n)
+        while len(raw) > 1 and raw[0] == 0xFF and (raw[1] & 0x80):
+            raw = raw[1:]
+        raw = b'\xFF' + raw if not (raw[0] & 0x80) else raw
+    return _ber_tlv(tag, raw)
 
-    cmd = [bin_name]
 
-    if version == '3':
-        cmd += ['-v', '3', '-l', v3_level, '-u', v3_user or '']
-        if v3_level in ('authNoPriv', 'authPriv'):
-            cmd += ['-a', v3_auth_proto, '-A', v3_auth_pass or '']
-        if v3_level == 'authPriv':
-            cmd += ['-x', v3_priv_proto, '-X', v3_priv_pass or '']
-    else:
-        cmd += ['-v', version, '-c', community or 'public']
+def _ber_oid(oid_str):
+    parts = [int(x) for x in str(oid_str).strip().split('.') if x != '']
+    if len(parts) < 2:
+        raise ValueError('OID 格式无效')
+    out = bytearray([parts[0] * 40 + parts[1]])
+    for p in parts[2:]:
+        chunk = [p & 0x7F]
+        p >>= 7
+        while p:
+            chunk.append((p & 0x7F) | 0x80)
+            p >>= 7
+        out.extend(reversed(chunk))
+    return _ber_tlv(0x06, bytes(out))
 
-    cmd += ['-t', str(timeout), '-r', str(retries), '-On', f'{ip}:161', oid]
+
+def _ber_read(data, pos):
+    total = len(data)
+    if pos < 0 or pos + 2 > total:
+        raise ValueError('SNMP 响应长度不足')
+    tag = data[pos]
+    length = data[pos + 1]
+    pos += 2
+    if length & 0x80:
+        n = length & 0x7F
+        if n == 0 or n > 4 or pos + n > total:
+            raise ValueError('SNMP 响应长度字段无效')
+        length = int.from_bytes(data[pos:pos + n], 'big')
+        pos += n
+    if length < 0 or pos + length > total or length > 65535:
+        raise ValueError('SNMP 响应内容越界')
+    return tag, data[pos:pos + length], pos + length
+
+
+def _ber_oid_str(content):
+    parts = []
+    first = content[0]
+    parts.extend([first // 40, first % 40])
+    val = 0
+    for b in content[1:]:
+        val = (val << 7) | (b & 0x7F)
+        if not (b & 0x80):
+            parts.append(val)
+            val = 0
+    return '.'.join(str(p) for p in parts)
+
+
+_SNMP_TYPE_NAMES = {
+    0x02: 'INTEGER', 0x04: 'OCTET STRING', 0x06: 'OBJECT IDENTIFIER',
+    0x30: 'SEQUENCE', 0x40: 'IpAddress', 0x41: 'Counter32',
+    0x42: 'Gauge32', 0x43: 'TimeTicks', 0x44: 'Opaque',
+    0x46: 'Counter64', 0x80: 'NoSuchObject',
+    0x81: 'NoSuchInstance', 0x82: 'EndOfMibView',
+}
+
+
+def _snmp_pdu(pdu_tag, req_id, oid):
+    varbind = _ber_tlv(0x30, _ber_oid(oid) + _ber_tlv(0x05, b''))
+    body = _ber_int(req_id) + _ber_int(0) + _ber_int(0) + _ber_tlv(0x30, varbind)
+    return _ber_tlv(pdu_tag, body)
+
+
+def _snmp_packet(version, community, pdu):
+    ver = 0 if str(version) == '1' else 1
+    body = _ber_int(ver) + _ber_tlv(0x04, (community or 'public').encode('utf-8')) + pdu
+    return _ber_tlv(0x30, body)
+
+
+def _snmp_parse_packet(data, oid, expected_req_id=None):
+    tag, body, _ = _ber_read(data, 0)
+    if tag != 0x30:
+        raise ValueError('无效 SNMP 响应')
+    _, _, pos = _ber_read(body, 0)          # version
+    _, _, pos = _ber_read(body, pos)        # community
+    pdu_tag, pdu, _ = _ber_read(body, pos)
+    if pdu_tag != 0xA2:
+        raise ValueError('非 GetResponse PDU')
+    req_tag, req_content, pdu_pos = _ber_read(pdu, 0)  # request-id
+    if req_tag != 0x02:
+        raise ValueError('SNMP request-id 无效')
+    if expected_req_id is not None:
+        resp_id = int.from_bytes(req_content, 'big', signed=True)
+        if resp_id != expected_req_id:
+            raise ValueError('SNMP 响应 request-id 不匹配')
+    err_tag, err_content, pdu_pos = _ber_read(pdu, pdu_pos)
+    error_status = int.from_bytes(err_content, 'big') if err_content else 0
+    _, _, pdu_pos = _ber_read(pdu, pdu_pos) # error-index
+    _, vbs, _ = _ber_read(pdu, pdu_pos)
+    rows = []
+    p = 0
+    while p < len(vbs):
+        _, vb, p = _ber_read(vbs, p)
+        oid_tag, oid_content, vp = _ber_read(vb, 0)
+        val_tag, val_content, _ = _ber_read(vb, vp)
+        rows.append({
+            'oid': _ber_oid_str(oid_content) if oid_tag == 0x06 else str(oid),
+            'type': _SNMP_TYPE_NAMES.get(val_tag, 'UNKNOWN'),
+            'value': _clean_snmp_value(_ber_decode_value(val_tag, val_content)),
+        })
+    return error_status, rows
+
+
+def _ber_decode_value(tag, content):
+    if tag == 0x02:
+        return str(int.from_bytes(content, 'big', signed=True))
+    if tag in (0x41, 0x42, 0x43, 0x46):
+        return str(int.from_bytes(content, 'big'))
+    if tag == 0x40:
+        return '.'.join(str(b) for b in content)
+    if tag == 0x06:
+        return _ber_oid_str(content)
+    if tag == 0x04:
+        return content.decode('utf-8', errors='replace')
+    if tag in (0x80, 0x81, 0x82):
+        return _SNMP_TYPE_NAMES.get(tag, '?')
+    return content.hex()
+
+
+def _snmp_v1v2c_query(ip, oid, version='2c', community='public',
+                      operation='get', timeout=2, retries=1, start=None):
+    start = start or time.time()
+    pdu_tag = 0xA1 if operation in ('walk', 'getnext') else 0xA0
+    req_id = int(time.time() * 1000) % 2147483647
+    rows = []
+    prefix = str(oid).rstrip('.')
+    cur_oid = oid
+    max_rows = 200
 
     try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=total_timeout,
-        )
-    except FileNotFoundError:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(max(1, int(timeout)))
+            for _ in range(max_rows):
+                packet = _snmp_packet(version, community, _snmp_pdu(pdu_tag, req_id, cur_oid))
+                sock.sendto(packet, (ip, 161))
+                data = None
+                for _r in range(max(0, int(retries)) + 1):
+                    try:
+                        data, _ = sock.recvfrom(65535)
+                        break
+                    except socket.timeout:
+                        pass
+                if data is None:
+                    return {
+                        'ok': False,
+                        'error': _friendly_snmp_error(f'Timeout：设备 {ip} 无响应', ip, version, ''),
+                        'elapsed': int((time.time() - start) * 1000),
+                    }
+                error_status, parsed = _snmp_parse_packet(data, cur_oid, expected_req_id=req_id)
+                if error_status:
+                    return {
+                        'ok': False,
+                        'error': _friendly_snmp_error(f'SNMP errorStatus={error_status}', ip, version, ''),
+                        'elapsed': int((time.time() - start) * 1000),
+                    }
+                if not parsed:
+                    break
+                row = parsed[0]
+                if row['type'] in ('NoSuchObject', 'NoSuchInstance', 'EndOfMibView'):
+                    break
+                if operation == 'walk' and not row['oid'].startswith(prefix):
+                    break
+                rows.append(row)
+                req_id = (req_id + 1) % 2147483647
+                if operation != 'walk':
+                    break
+                cur_oid = row['oid']
+    except Exception as e:
         return {
             'ok': False,
-            'error': (
-                f'系统未安装 {bin_name} 命令。\n'
-                f'  Windows：下载 net-snmp，安装时勾选 Add to PATH\n'
-                f'  Linux：  sudo apt install snmp'
-            ),
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            'ok': False,
-            'error': f'Timeout：设备 {ip} 无响应'
-                     f'（检查 IP / 团体名 / ACL / 防火墙）',
+            'error': _friendly_snmp_error(f'无法连接设备 {ip}:161（{e}）', ip, version, ''),
             'elapsed': int((time.time() - start) * 1000),
         }
 
     elapsed = int((time.time() - start) * 1000)
-
-    if result.returncode != 0:
-        err = (result.stderr or result.stdout or '').strip()
-        return {
-            'ok': False,
-            'error': _friendly_snmp_error(err, ip, version, v3_user),
-            'elapsed': elapsed,
-        }
-
-    stdout = (result.stdout or '').strip()
-
     if operation == 'walk':
-        rows = []
-        for line in stdout.splitlines():
-            line = line.rstrip()
-            if not line:
-                continue
-            m = re.match(r'^(\S+)\s*=\s*(\S+):\s*(.*)$', line)
-            if m:
-                rows.append({
-                    'oid': m.group(1),
-                    'type': m.group(2),
-                    'value': _clean_snmp_value(m.group(3)),
-                })
-            else:
-                if rows:
-                    rows[-1]['value'] += '\n' + line
-
-        return {
-            'ok': True,
-            'operation': 'walk',
-            'results': rows,
-            'count': len(rows),
-            'elapsed': elapsed,
-        }
-
-    if not stdout:
-        return {
-            'ok': False,
-            'error': '无返回数据（设备可能不支持该 OID）',
-            'elapsed': elapsed,
-        }
-
-    m = re.match(r'^(\S+)\s*=\s*(\S+):\s*(.*)$', stdout)
-    if m:
-        return {
-            'ok': True,
-            'operation': operation,
-            'oid': m.group(1),
-            'type': m.group(2),
-            'value': _clean_snmp_value(m.group(3)),
-            'elapsed': elapsed,
-        }
-
+        return {'ok': True, 'operation': 'walk', 'results': rows, 'count': len(rows), 'elapsed': elapsed}
+    if not rows:
+        return {'ok': False, 'error': '无返回数据（设备可能不支持该 OID）', 'elapsed': elapsed}
+    row = rows[0]
     return {
-        'ok': True,
-        'operation': operation,
-        'oid': oid,
-        'type': '?',
-        'value': stdout,
-        'elapsed': elapsed,
+        'ok': True, 'operation': operation, 'oid': row['oid'],
+        'type': row['type'], 'value': row['value'], 'elapsed': elapsed,
     }
 
 
@@ -1688,30 +1903,30 @@ def collect_lldp_neighbors(device):
     try:
         conn = _safe_ssh_connect(**{**base, 'device_type': dtype})
     except Exception as e:
-        print(f'[LLDP] {device.name} 连接失败: {e}')
+        logger.info(f'[LLDP] {device.name} 连接失败: {e}')
         return []
 
     try:
         if dtype.startswith('huawei'):
             out = conn.send_command('display lldp neighbor brief',
                                     read_timeout=30)
-            print(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
             return _parse_huawei_lldp(out)
         elif dtype.startswith('cisco'):
             out = conn.send_command('show lldp neighbors', read_timeout=30)
-            print(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
             return _parse_cisco_lldp(out)
         elif dtype.startswith('juniper'):
             out = conn.send_command('show lldp neighbors', read_timeout=30)
-            print(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
             return _parse_juniper_lldp(out)
         elif dtype.startswith(('hp', 'h3c')):
             out = conn.send_command('display lldp neighbor-information list',
                                     read_timeout=30)
-            print(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
             return _parse_h3c_lldp(out)
     except Exception as e:
-        print(f'[LLDP] {device.name} 采集异常: {e}')
+        logger.info(f'[LLDP] {device.name} 采集异常: {e}')
         return []
     finally:
         try:
@@ -1740,7 +1955,7 @@ def collect_aggregations(device):
     try:
         conn = _safe_ssh_connect(**base)
     except Exception as e:
-        print(f'[LAG] {device.name} 连接失败: {e}')
+        logger.info(f'[LAG] {device.name} 连接失败: {e}')
         return {}
 
     try:
@@ -1759,7 +1974,7 @@ def collect_aggregations(device):
         elif dtype.startswith('juniper'):
             return _parse_juniper_lag(conn)
     except Exception as e:
-        print(f'[LAG] {device.name} 采集异常: {e}')
+        logger.info(f'[LAG] {device.name} 采集异常: {e}')
         return {}
     finally:
         try:
@@ -1796,13 +2011,13 @@ def _parse_cisco_lag(conn):
         members_raw = m.group(4)
 
         if protocol == 'PAGP':
-            print(f'[LAG-CISCO] 跳过 PAgP: {group_name}')
+            logger.info(f'[LAG-CISCO] 跳过 PAgP: {group_name}')
             continue
 
         members = re.findall(r'(\S+?)\(P\)', members_raw)
         if members:
             result[group_name] = members
-            print(f'[LAG-CISCO] {group_name} '
+            logger.info(f'[LAG-CISCO] {group_name} '
                   f'({protocol or "Static"}): {members}')
 
     return result
@@ -1843,9 +2058,9 @@ def _parse_huawei_lag(conn):
 
     if result:
         for g, m in result.items():
-            print(f'[LAG-HUAWEI] 成功解析 {g}: {m}')
+            logger.info(f'[LAG-HUAWEI] 成功解析 {g}: {m}')
     else:
-        print('[LAG-HUAWEI] 未解析到任何有效聚合组！请查看上方原始输出。')
+        logger.info('[LAG-HUAWEI] 未解析到任何有效聚合组！请查看上方原始输出。')
 
     return result
 
@@ -1887,7 +2102,7 @@ def _parse_h3c_lag(conn):
 
     result = {g: m for g, m in result.items() if m}
     for g, m in result.items():
-        print(f'[LAG-H3C] {g}: {m}')
+        logger.info(f'[LAG-H3C] {g}: {m}')
 
     return result
 
@@ -1918,7 +2133,7 @@ def _parse_juniper_lag(conn):
         result[current_group] = sorted(actor_members)
 
     for g, m in result.items():
-        print(f'[LAG-JUNIPER] {g}: {m}')
+        logger.info(f'[LAG-JUNIPER] {g}: {m}')
 
     return result
 
@@ -1982,7 +2197,7 @@ def _parse_huawei_lldp(text):
 
         parts = stripped.split()
         if len(parts) < 3:
-            print(f'[LLDP-PARSE] 字段不足，跳过: {line!r}')
+            logger.info(f'[LLDP-PARSE] 字段不足，跳过: {line!r}')
             continue
 
         local_port = parts[0]
@@ -2001,7 +2216,7 @@ def _parse_huawei_lldp(text):
             neighbor_port = parts[2]
 
         if not neighbor_name or not neighbor_port:
-            print(f'[LLDP-PARSE] 无法完整解析: {line!r}')
+            logger.info(f'[LLDP-PARSE] 无法完整解析: {line!r}')
             continue
 
         out.append({
@@ -2035,7 +2250,7 @@ def _parse_cisco_lldp(text):
 
         m = re.search(r'(\d+)\s+([A-Z]\S*)\s+(\S+)\s*$', line)
         if not m:
-            print(f'[LLDP-PARSE-CISCO] 未识别行: {line!r}')
+            logger.info(f'[LLDP-PARSE-CISCO] 未识别行: {line!r}')
             continue
 
         port_id = m.group(3)
@@ -2064,7 +2279,7 @@ def _parse_cisco_lldp(text):
                 local_intf = parts[1]
                 port_id = parts[-1]
             else:
-                print(f'[LLDP-PARSE-CISCO] 未识别行: {line!r}')
+                logger.info(f'[LLDP-PARSE-CISCO] 未识别行: {line!r}')
                 continue
 
         out.append({
@@ -2072,7 +2287,7 @@ def _parse_cisco_lldp(text):
             'neighbor_name': device_id,
             'neighbor_port': port_id,
         })
-        print(f'[LLDP-PARSE-CISCO] 本地={local_intf} → {device_id} ({port_id})')
+        logger.info(f'[LLDP-PARSE-CISCO] 本地={local_intf} → {device_id} ({port_id})')
 
     return out
 
@@ -2112,7 +2327,7 @@ def _parse_h3c_lldp(text):
 
         parts = line.split()
         if len(parts) < 4:
-            print(f'[LLDP-PARSE-H3C] 未识别行: {line!r}')
+            logger.info(f'[LLDP-PARSE-H3C] 未识别行: {line!r}')
             continue
 
         local_port = parts[0]
@@ -2124,13 +2339,21 @@ def _parse_h3c_lldp(text):
             'neighbor_name': neighbor_name,
             'neighbor_port': neighbor_port,
         })
-        print(f'[LLDP-PARSE-H3C] 本地={local_port} → {neighbor_name} ({neighbor_port})')
+        logger.info(f'[LLDP-PARSE-H3C] 本地={local_port} → {neighbor_name} ({neighbor_port})')
 
     return out
 
 
 _TOPO_CACHE = {'data': None, 'ts': 0}
 _TOPO_TTL = 3600
+_TOPO_BUILD_LOCK = threading.Lock()
+
+
+def invalidate_topology_cache():
+    """设备增删改或 IP 变更后立即失效拓扑缓存。"""
+    with _TOPO_BUILD_LOCK:
+        _TOPO_CACHE['data'] = None
+        _TOPO_CACHE['ts'] = 0
 
 
 def _device_status(d):
@@ -2231,13 +2454,18 @@ def _lookup_intf_rate(intf_rates, port):
 
 
 def build_topology(force=False):
+    now = time.time()
+    with _TOPO_BUILD_LOCK:
+        if not force and _TOPO_CACHE['data'] and now - _TOPO_CACHE['ts'] < _TOPO_TTL:
+            return _TOPO_CACHE['data']
+        return _build_topology_locked(now)
+
+
+def _build_topology_locked(now):
     from .models import Device
 
-    now = time.time()
-    if not force and _TOPO_CACHE['data'] and now - _TOPO_CACHE['ts'] < _TOPO_TTL:
-        return _TOPO_CACHE['data']
-
-    devices = list(Device.objects.filter(is_managed=True))
+    # 拓扑节点以管理 IP 作为唯一标识，排除无 IP 设备避免 id=None 冲突
+    devices = list(Device.objects.filter(is_managed=True, ip_address__isnull=False))
 
     by_name_exact = {d.name.lower(): d for d in devices if d.name}
     by_name_norm = {}
@@ -2258,37 +2486,45 @@ def build_topology(force=False):
             'status': _device_status(d),
         })
 
-    neighbor_map = {}
-    for d in devices:
-        if not d.netmiko_type or d.netmiko_type.startswith('linux'):
-            continue
-        neighbor_map[d.id] = collect_lldp_neighbors(d)
-
-    agg_map = {}
-    for d in devices:
-        if not d.netmiko_type or d.netmiko_type.startswith('linux'):
-            continue
-        try:
-            agg_map[d.ip_address] = collect_aggregations(d)
-        except Exception as e:
-            print(f'[topo] {d.name} 聚合采集失败: {e}')
-            agg_map[d.ip_address] = {}
-
-    intf_map = {}
-    rate_devices = [
+    ssh_devices = [
         d for d in devices
         if d.netmiko_type and not d.netmiko_type.startswith('linux')
     ]
-    if rate_devices:
-        print(f'[topo] 开始采集 {len(rate_devices)} 台设备的接口带宽…')
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            futures = [ex.submit(_collect_intf_safe, d) for d in rate_devices]
-            for f in as_completed(futures):
+
+    # 统一并发池采集 LLDP、聚合与带宽，避免逐台串行阻塞数十分钟
+    def _safe_collect(fn, d):
+        try:
+            return fn(d)
+        except Exception as e:
+            logger.warning('[topo] %s 采集失败: %s', d.name, e)
+            return {}
+
+    neighbor_map = {}
+    agg_map = {}
+    intf_map = {}
+    if ssh_devices:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futures = {}
+            for d in ssh_devices:
+                futures[ex.submit(_safe_collect, collect_lldp_neighbors, d)] = ('lldp', d)
+                futures[ex.submit(_safe_collect, collect_aggregations, d)] = ('agg', d)
+                futures[ex.submit(_safe_collect, _collect_intf_safe, d)] = ('intf', d)
+            for f in as_completed(futures, timeout=300):
+                kind, d = futures[f]
                 try:
-                    did, rates = f.result()
-                    intf_map[did] = rates
+                    res = f.result()
                 except Exception as e:
-                    print(f'[topo] 带宽采集线程异常: {e}')
+                    logger.warning('[topo] %s %s 线程异常: %s', d.name, kind, e)
+                    continue
+                if kind == 'lldp':
+                    neighbor_map[d.id] = res if isinstance(res, list) else []
+                elif kind == 'agg':
+                    agg_map[d.ip_address] = res if isinstance(res, dict) else {}
+                elif kind == 'intf':
+                    if isinstance(res, tuple) and len(res) == 2:
+                        intf_map[res[0]] = res[1]
+                    elif isinstance(res, dict):
+                        intf_map[d.id] = res
 
     peer_report_index = {}
     for peer_dev in devices:
@@ -2442,6 +2678,12 @@ def build_topology(force=False):
                 'util': util,
                 'localUtil': local_util,
                 'remoteUtil': remote_util,
+                'localInUtil': local_rate.get('in_uti', 0),
+                'localOutUtil': local_rate.get('out_uti', 0),
+                'remoteInUtil': remote_rate.get('in_uti', 0),
+                'remoteOutUtil': remote_rate.get('out_uti', 0),
+                'localSpeed': local_rate.get('speed', '') or '',
+                'remoteSpeed': remote_rate.get('speed', '') or '',
                 'localStatus': local_rate.get('status', 'unknown'),
                 'remoteStatus': remote_rate.get('status', 'unknown'),
                 'aggregation': {
@@ -2486,7 +2728,7 @@ def build_topology(force=False):
         _TOPO_CACHE['data'] = data
         _TOPO_CACHE['ts'] = now
     else:
-        print('[topo] 采集结果为空，跳过缓存')
+        logger.info('[topo] 采集结果为空，跳过缓存')
 
     return data
 
@@ -2509,7 +2751,7 @@ def collect_interface_rates(device):
     try:
         conn = _safe_ssh_connect(**base)
     except Exception as e:
-        print(f'[intf] {device.name} 连接失败: {e}')
+        logger.info(f'[intf] {device.name} 连接失败: {e}')
         return {}
 
     try:
@@ -2526,9 +2768,9 @@ def collect_interface_rates(device):
             full_out = conn.send_command('display interface', read_timeout=180)
 
             speed_map = _parse_huawei_speed_map(full_out)
-            print(f'[intf] {device.name} speed_map 解析到 {len(speed_map)} 个 key')
+            logger.info(f'[intf] {device.name} speed_map 解析到 {len(speed_map)} 个 key')
             if speed_map:
-                print(f'[intf] {device.name} speed_map 示例: '
+                logger.info(f'[intf] {device.name} speed_map 示例: '
                       f'{list(speed_map.keys())[:6]}')
 
             result = _parse_huawei_intf_brief(brief_out, speed_map)
@@ -2555,7 +2797,7 @@ def collect_interface_rates(device):
             result = _parse_h3c_intf_rates(out)
 
         elapsed = int((time.time() - t0) * 1000)
-        print(f'[intf] {device.name} ({dtype}) 采集 {len(result)} 个接口，'
+        logger.info(f'[intf] {device.name} ({dtype}) 采集 {len(result)} 个接口，'
               f'耗时 {elapsed} ms')
 
         _add_intf_aliases(result)
@@ -2563,7 +2805,7 @@ def collect_interface_rates(device):
         return result
 
     except Exception as e:
-        print(f'[intf] {device.name} 采集异常: {e}')
+        logger.info(f'[intf] {device.name} 采集异常: {e}')
         return {}
     finally:
         try:
@@ -2999,7 +3241,7 @@ def _parse_cisco_ios_intf_rates(text, status_map=None):
             'speed': speed,
         }
 
-        print(f'[cisco-intf] {current_name} status={current_status} '
+        logger.info(f'[cisco-intf] {current_name} status={current_status} '
               f'speed={speed} (bw={current_bw})')
 
         current_name = None
@@ -3364,7 +3606,7 @@ def _collect_intf_safe(device):
     try:
         return device.id, collect_interface_rates(device)
     except Exception as e:
-        print(f'[intf] {device.name} 采集异常: {e}')
+        logger.info(f'[intf] {device.name} 采集异常: {e}')
         return device.id, {}
 
 
@@ -3494,7 +3736,7 @@ def tcp_port_probe(host, ports_input, timeout_ms=2000, grab_banner=True):
     start = time.time()
     results = []
 
-    for port in ports:
+    def _probe_one(port):
         t0 = time.time()
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(timeout_sec)
@@ -3513,13 +3755,21 @@ def tcp_port_probe(host, ports_input, timeout_ms=2000, grab_banner=True):
                 s.close()
             except Exception:
                 pass
-
-        results.append({
+        return {
             'port': port,
             'open': is_open,
             'banner': banner,
             'elapsed': int((time.time() - t0) * 1000),
-        })
+        }
+
+    with ThreadPoolExecutor(max_workers=min(32, len(ports))) as ex:
+        futures = {ex.submit(_probe_one, p): p for p in ports}
+        for f in as_completed(futures):
+            try:
+                results.append(f.result())
+            except Exception:
+                pass
+    results.sort(key=lambda r: r['port'])
 
     return {
         'ok': True,

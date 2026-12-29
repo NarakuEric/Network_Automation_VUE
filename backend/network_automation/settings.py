@@ -10,21 +10,22 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+from network_automation.keys import load_or_create_keys
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-6@sb-zz#e=-+_t1c9#(8wz**gb-n-ag3kr1t!snu-_)rz@pvfr'
+# 密钥在安装时按机器生成并持久化于 userData，不随源码或安装包分发
+SECRET_KEY, ENCRYPTION_KEY, _KEY_PATH, _KEYS_CREATED = load_or_create_keys(BASE_DIR)
+NAOP_DATA_DIR = str(_KEY_PATH.parent)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# 内嵌桌面服务默认关闭 DEBUG，避免 /media/ 静态暴露与详细错误页泄露
+DEBUG = os.environ.get('NAOP_DEBUG') == '1'
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
 
 # Application definition
 
@@ -36,8 +37,6 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'rest_framework',
-    'corsheaders',
     'channels',
     'network_automation',
     'app_network_automation',
@@ -45,7 +44,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'corsheaders.middleware.CorsMiddleware',
+    'network_automation.security.NaopSecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -76,10 +75,12 @@ WSGI_APPLICATION = 'network_automation.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# 打包版由桌面壳传入 userData 下的路径，升级覆盖安装目录时设备与配置数据不丢失；
+# 开发或未指定时沿用项目内 db.sqlite3。
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.environ.get('NAOP_DB_PATH') or (BASE_DIR / 'db.sqlite3'),
     }
 }
 
@@ -112,15 +113,15 @@ USE_I18N = True
 
 USE_TZ = True
 
-ENCRYPTION_KEY = b'lOKObQklzbAnBTHX32vxRZ2ETAkoIT3JzFQjJILYU6Q='
-
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
 
+# 备份文件与数据库同生命周期，均位于 userData，避免覆盖升级或权限不足时丢失
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = Path(os.environ.get('NAOP_MEDIA_ROOT') or (Path(NAOP_DATA_DIR) / 'media'))
+MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -128,6 +129,29 @@ MEDIA_ROOT = BASE_DIR / 'media'
 MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    },
+}
+
+# 日志分级与文件轮转，避免把设备 CLI 回显无限累积到内存
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'naop': {'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s'},
+    },
+    'handlers': {
+        'file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(Path(NAOP_DATA_DIR) / 'naop.log'),
+            'maxBytes': 2 * 1024 * 1024,
+            'backupCount': 3,
+            'encoding': 'utf-8',
+            'formatter': 'naop',
+        },
+    },
+    'root': {'handlers': ['file'], 'level': 'INFO'},
+    'loggers': {
+        'django': {'handlers': ['file'], 'level': 'WARNING', 'propagate': False},
     },
 }
 
@@ -142,21 +166,4 @@ CHANNEL_LAYERS = {
 # Vue 3 构建产物目录（ frontend/dist ）
 FRONTEND_DIST = BASE_DIR.parent / 'frontend' / 'dist'
 
-CORS_ALLOW_ALL_ORIGINS = True
-CORS_ALLOW_CREDENTIALS = True
-
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny',
-    ],
-    'DEFAULT_RENDERER_CLASSES': [
-        'rest_framework.renderers.JSONRenderer',
-    ],
-    'DEFAULT_PARSER_CLASSES': [
-        'rest_framework.parsers.JSONParser',
-        'rest_framework.parsers.FormParser',
-        'rest_framework.parsers.MultiPartParser',
-    ],
-    'UNAUTHENTICATED_USER': None,
-}
+# 鉴权、CORS 与 Origin/Host 校验由 NaopSecurityMiddleware 统一完成

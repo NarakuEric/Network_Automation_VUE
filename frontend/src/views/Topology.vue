@@ -3,153 +3,150 @@
     <h2 class="page-title">网络拓扑</h2>
     <p class="page-desc">基于 LLDP 自动发现设备互联与链路聚合；首次采集可能需要 1~3 分钟</p>
 
-    <div class="naop-toolbar">
-      <el-button type="primary" :loading="busy" @click="refresh(false)"><el-icon><Refresh /></el-icon> 刷新拓扑</el-button>
-      <el-button :loading="busy" @click="refresh(true)">强制重新采集</el-button>
-      <el-tag v-if="taskStatus" :type="taskStatus === 'done' ? 'success' : 'warning'" size="small">{{ taskText }}</el-tag>
-      <div class="spacer"></div>
-      <el-select v-model="layout" style="width:130px" @change="renderGraph">
-        <el-option label="力导向" value="force" /><el-option label="环形" value="circular" /><el-option label="网格" value="grid" />
-      </el-select>
-      <el-tag type="info" size="small">{{ nodes.length }} 个节点 / {{ links.length }} 条链路</el-tag>
-    </div>
-
-    <div class="naop-card" style="position:relative">
-      <div ref="canvas" class="topo-canvas"></div>
-      <div v-if="!nodes.length && !busy" class="empty-tip">
-        暂无拓扑数据，请点击「强制重新采集」从设备获取 LLDP 邻居
+    <div class="topo-card">
+      <div class="topo-toolbar">
+        <div class="topo-toolbar-left">
+          <span id="topoSub" class="topo-sub is-warning">正在加载拓扑…</span>
+        </div>
+        <div class="topo-toolbar-right">
+          <el-input v-model="keyword" size="small" clearable placeholder="搜索设备名 / IP…"
+            style="width:190px" @input="onSearch" @keyup.enter="topo?.focusFirstHit?.()">
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+          <el-select v-model="subnetFilter" size="small" clearable placeholder="全部子网"
+            style="width:132px" @change="v => topo?.setSubnetFilter(v)">
+            <el-option v-for="s in subnets" :key="s" :label="s" :value="s" />
+          </el-select>
+          <el-button size="small" type="primary" :loading="fetching" @click="runFetch">获取拓扑信息</el-button>
+          <el-button size="small" :loading="refreshing" @click="runRefresh">刷新</el-button>
+          <el-button size="small" @click="topo?.fitView()">适应视图</el-button>
+          <el-button size="small" @click="topo?.resetLayout()">重置布局</el-button>
+          <el-button size="small" @click="labelsVisible = topo.toggleLabels()">
+            {{ labelsVisible ? '隐藏标签' : '显示标签' }}
+          </el-button>
+        </div>
       </div>
-    </div>
 
-    <div v-if="selected" class="naop-card" style="margin-top:14px">
-      <div class="section-title">节点详情 · {{ selected.name || selected.id }}</div>
-      <el-descriptions :column="4" size="small" border>
-        <el-descriptions-item label="管理 IP">{{ selected.ip }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ selected.type }}</el-descriptions-item>
-        <el-descriptions-item label="厂商">{{ selected.vendor }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ selected.status }}</el-descriptions-item>
-        <el-descriptions-item label="型号" :span="4">{{ selected.model }}</el-descriptions-item>
-      </el-descriptions>
+      <div class="topo-subbar">
+        <div class="topo-chips">
+          <button type="button" v-for="f in filterDefs" :key="f.key"
+            class="topo-chip" :class="{ 'is-active': filters[f.key] }"
+            @click="toggleFilter(f.key)">
+            <i class="chip-dot" :style="{ background: f.color }"></i>{{ f.label }}
+            <span v-if="f.countId" class="chip-count" :id="f.countId">0</span>
+          </button>
+        </div>
+        <div class="topo-stats" id="topoStats">
+          <span><b id="statNodes">0</b> 台设备</span>
+          <span class="stat-sep">·</span>
+          <span><b id="statLinks">0</b> 条链路</span>
+          <span class="stat-sep">·</span>
+          <span><b id="statLags">0</b> 组聚合</span>
+          <span class="stat-sep">·</span>
+          <span id="statMix">—</span>
+        </div>
+      </div>
+
+      <div class="topo-stage" id="topoStage"
+        data-icon-router="/icons/router.svg"
+        data-icon-switch="/icons/switch.svg"
+        data-icon-firewall="/icons/firewall.svg"
+        data-icon-ac="/icons/ac.svg"
+        data-icon-server="/icons/server.svg">
+        <svg id="topoSvg"></svg>
+        <div class="topo-boxselect" id="topoBoxSelect" hidden></div>
+        <div class="topo-hint">滚轮缩放 · 拖拽平移 · 拖动节点调整 · 框选批量移动 · 右键菜单</div>
+
+        <div class="topo-legend">
+          <span class="legend-item"><i class="legend-dot" style="background:#10b981"></i>在线</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#f59e0b"></i>告警</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#ef4444"></i>离线</span>
+          <span class="legend-sep"></span>
+          <span class="legend-item"><i class="legend-dot" style="background:#10b981"></i>&lt;20%</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#409eff"></i>20-50%</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#f59e0b"></i>50-80%</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#ef4444"></i>&gt;80%</span>
+          <span class="legend-sep"></span>
+          <span class="legend-item"><img src="/icons/router.svg" alt="">路由器</span>
+          <span class="legend-item"><img src="/icons/switch.svg" alt="">交换机</span>
+          <span class="legend-item"><img src="/icons/firewall.svg" alt="">防火墙</span>
+          <span class="legend-item"><img src="/icons/ac.svg" alt="">无线控制器</span>
+          <span class="legend-item"><img src="/icons/server.svg" alt="">服务器</span>
+        </div>
+
+        <aside class="topo-panel" id="topoPanel" style="display:none">
+          <div class="topo-panel-head">
+            <h4 id="topoPanelTitle">详情</h4>
+            <button class="topo-panel-close" id="btnTopoPanelClose" type="button" aria-label="关闭" @click="topo?.closePanel()">×</button>
+          </div>
+          <div class="topo-panel-body" id="topoPanelBody"></div>
+        </aside>
+
+        <div class="topo-context" id="topoContext" hidden></div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { Graph } from '@antv/g6';
-import { api, okMessage } from '@/api';
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { Search } from '@element-plus/icons-vue';
+import { useAppStore } from '@/store/app';
+import '@/styles/topology.css';
+import { initTopology } from '@/assets/topology-legacy.js';
 
-const canvas = ref(null);
-const nodes = ref([]);
-const links = ref([]);
-const busy = ref(false);
-const layout = ref('force');
-const taskStatus = ref('');
-const selected = ref(null);
-let graph = null;
-let pollTimer = null;
+const store = useAppStore();
+const subnets = ref([]);
+const subnetFilter = ref('');
+const keyword = ref('');
+const labelsVisible = ref(true);
+const fetching = ref(false);
+const refreshing = ref(false);
+const filters = reactive({ online: true, alarm: true, offline: true, lag: false });
+const filterDefs = [
+  { key: 'online', label: '在线', color: '#10b981', countId: 'chipCountOnline' },
+  { key: 'alarm', label: '告警', color: '#f59e0b', countId: 'chipCountAlarm' },
+  { key: 'offline', label: '离线', color: '#ef4444', countId: 'chipCountOffline' },
+  { key: 'lag', label: '只看聚合', color: '#409eff' },
+];
+let topo = null;
+let searchTimer = null;
 
-function statusColor(s) {
-  return s === 'online' ? '#10b981' : s === 'alarm' ? '#f59e0b' : '#ef4444';
+function onSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => topo?.setSearch(keyword.value), 200);
 }
 
-function renderGraph() {
-  if (graph) { graph.destroy(); graph = null; }
-  if (!canvas.value || !nodes.value.length) return;
-  graph = new Graph({
-    container: canvas.value,
-    autoFit: true,
-    padding: 30,
-    data: {
-      nodes: nodes.value.map((n) => ({ id: String(n.id), data: n })),
-      edges: links.value.map((l, i) => ({
-        id: `e-${i}`,
-        source: String(l.source),
-        target: String(l.target),
-        data: l,
-      })),
+function toggleFilter(key) {
+  filters[key] = !filters[key];
+  topo?.setFilter(key, filters[key]);
+}
+
+async function runFetch() {
+  fetching.value = true;
+  try { await topo?.fetchTopology(); } finally { fetching.value = false; }
+}
+
+async function runRefresh() {
+  refreshing.value = true;
+  try { await topo?.refresh(); } finally { refreshing.value = false; }
+}
+
+onMounted(() => {
+  topo = initTopology({
+    onSubnets: (list) => { subnets.value = list; },
+    onOpenTerminal: (device) => store.openTerminal(device),
+    onSearchText: (text) => { keyword.value = text; },
+    onLabelsChange: (visible) => { labelsVisible.value = visible; },
+    onLoading: (kind, active) => {
+      if (kind === 'fetch') fetching.value = active;
+      if (kind === 'refresh') refreshing.value = active;
     },
-    layout: { type: layout.value },
-    node: {
-      style: {
-        size: 36,
-        fill: (d) => statusColor(d.data?.status),
-        stroke: '#ffffff',
-        lineWidth: 2,
-        labelText: (d) => `${d.data?.name || d.id}\n${d.id}`,
-        labelPlacement: 'bottom',
-        labelFontSize: 11,
-        labelFill: (d) => (document.documentElement.classList.contains('dark') ? '#e5e7eb' : '#1f2937'),
-      },
-    },
-    edge: {
-      style: {
-        stroke: '#94a3b8',
-        lineWidth: 1.5,
-        labelText: (d) => d.data?.localPort ? `${d.data.localPort} ↔ ${d.data.remotePort || ''}` : '',
-        labelFontSize: 10,
-      },
-    },
-    behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element', 'click-select'],
   });
-  graph.on('node:click', (evt) => {
-    selected.value = evt.target?.data?.data || null;
-  });
-  graph.render();
-}
-
-async function applyData(data) {
-  nodes.value = data.nodes || [];
-  links.value = data.links || [];
-  renderGraph();
-}
-
-async function pollTask(taskId) {
-  clearInterval(pollTimer);
-  pollTimer = setInterval(async () => {
-    try {
-      const res = await api.get('/api/lldp/topology/status/', { task_id: taskId });
-      taskStatus.value = res.status;
-      if (res.status === 'done') {
-        clearInterval(pollTimer);
-        busy.value = false;
-        await applyData(res);
-        okMessage('拓扑采集完成');
-      } else if (res.status === 'error') {
-        clearInterval(pollTimer);
-        busy.value = false;
-      }
-    } catch (_) {
-      clearInterval(pollTimer);
-      busy.value = false;
-    }
-  }, 3000);
-}
-
-async function refresh(force = false) {
-  busy.value = true;
-  taskStatus.value = 'running';
-  try {
-    const res = await api.get('/api/lldp/topology/', { force: force ? 1 : 0 });
-    if (res.async || res.status === 'running') {
-      await pollTask(res.task_id);
-    } else {
-      taskStatus.value = 'done';
-      busy.value = false;
-      await applyData(res);
-    }
-  } catch (_) {
-    busy.value = false;
-    taskStatus.value = 'error';
-  }
-}
-
-onMounted(() => refresh(false));
-onBeforeUnmount(() => { clearInterval(pollTimer); graph?.destroy(); });
+});
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  topo?.destroy();
+  topo = null;
+});
 </script>
-
-<style scoped>
-.topo-canvas { height: 620px; width: 100%; }
-.empty-tip { position: absolute; inset: 0; display: grid; place-items: center; color: var(--naop-muted); pointer-events: none; }
-.section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
-</style>

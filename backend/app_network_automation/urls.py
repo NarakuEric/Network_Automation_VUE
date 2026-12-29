@@ -13,6 +13,7 @@ urlpatterns = [
     path('api/devices/delete/', views.api_device_delete, name='api_device_delete'),
     path('api/devices/scan/', views.api_device_scan, name='api_device_scan'),
     path('api/devices/status/', views.api_device_status_list, name='api_device_status_list'),
+    path('api/devices/<int:device_id>/detail/', views.api_device_detail, name='api_device_detail'),
     path('api/devices/<int:device_id>/collect/', views.api_device_collect, name='api_device_collect'),
     path('api/devices/<int:device_id>/update/', views.api_device_update, name='api_device_update'),
 
@@ -54,24 +55,6 @@ urlpatterns = [
 
     path('api/collect/exec/', views.api_collect_exec, name='api_collect_exec'),
 
-    path('api/datacenters/', views.api_datacenter_list, name='api_datacenter_list'),
-    path('api/datacenters/add/', views.api_datacenter_add, name='api_datacenter_add'),
-    path('api/datacenters/delete/', views.api_datacenter_delete, name='api_datacenter_delete'),
-    path('api/datacenters/<int:dc_id>/', views.api_datacenter_detail, name='api_datacenter_detail'),
-    path('api/datacenters/<int:dc_id>/update/', views.api_datacenter_update, name='api_datacenter_update'),
-
-    path('api/racks/add/', views.api_rack_add, name='api_rack_add'),
-    path('api/racks/delete/', views.api_rack_delete, name='api_rack_delete'),
-    path('api/racks/<int:rack_id>/', views.api_rack_detail, name='api_rack_detail'),
-    path('api/racks/<int:rack_id>/update/', views.api_rack_update, name='api_rack_update'),
-
-    path('api/assets/', views.api_asset_list, name='api_asset_list'),
-    path('api/assets/create/', views.api_asset_create, name='api_asset_create'),
-    path('api/assets/<int:device_id>/update/', views.api_asset_update, name='api_asset_update'),
-    path('api/assets/<int:device_id>/assign/', views.api_asset_assign, name='api_asset_assign'),
-    path('api/assets/<int:device_id>/unassign/', views.api_asset_unassign, name='api_asset_unassign'),
-    path('api/assets/<int:device_id>/delete/', views.api_asset_delete, name='api_asset_delete'),
-
     path('api/ports/', views.api_port_list, name='api_port_list'),
     path('api/ports/add/', views.api_port_add, name='api_port_add'),
     path('api/ports/delete/', views.api_port_delete, name='api_port_delete'),
@@ -97,22 +80,9 @@ urlpatterns = [
     path('api/oids/<int:pk>/update/',  views.api_oid_update, name='api_oid_update'),
     path('api/oids/delete/',           views.api_oid_delete, name='api_oid_delete'),
 
-    path('api/bpf/templates/', views.api_bpf_template_list, name='api_bpf_template_list'),
-    path('api/bpf/templates/add/', views.api_bpf_template_add, name='api_bpf_template_add'),
-    path('api/bpf/templates/<int:pk>/update/', views.api_bpf_template_update, name='api_bpf_template_update'),
-    path('api/bpf/templates/delete/', views.api_bpf_template_delete, name='api_bpf_template_delete'),
-
-
-    path('api/bpf/scenes/', views.api_bpf_scene_list, name='api_bpf_scene_list'),
-    path('api/bpf/scenes/add/', views.api_bpf_scene_add, name='api_bpf_scene_add'),
-    path('api/bpf/scenes/<int:pk>/update/', views.api_bpf_scene_update, name='api_bpf_scene_update'),
-    path('api/bpf/scenes/delete/', views.api_bpf_scene_delete, name='api_bpf_scene_delete'),
-
-    path('api/bpf/bootstrap/', views.api_bpf_bootstrap, name='api_bpf_bootstrap'),
-
-
     path('api/devices/status/stream/', views.api_device_status_stream, name='api_device_status_stream'),
 
     path('api/dashboard/monitor_summary/', views.api_dashboard_monitor_summary, name='api_dashboard_monitor_summary'),
+    path('api/report/inspection/', views.api_report_inspection, name='api_report_inspection'),
 
 ]
