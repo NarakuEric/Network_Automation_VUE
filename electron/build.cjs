@@ -57,6 +57,12 @@ try {
   try { fs.unlinkSync(tmpCfg); } catch { /* 忽略 */ }
 }
 
+// 校验安装产物包含内嵌 Python 解释器，避免 extraResources 过滤误伤导致启动失败
+const bundledPython = path.join(stageOut, 'win-unpacked', 'resources', 'backend', '.venv', 'Scripts', 'python.exe');
+if (!fs.existsSync(bundledPython)) {
+  throw new Error('打包产物缺少内嵌 Python：resources/backend/.venv/Scripts/python.exe，请检查 electron-builder.yml 的 extraResources 过滤');
+}
+
 // 把新产物从暂存目录搬回 release/，再清理暂存与历史解包目录
 const fresh = fs.readdirSync(stageOut).filter((f) => f.endsWith('.exe') || f.endsWith('.blockmap'));
 for (const name of fresh) {

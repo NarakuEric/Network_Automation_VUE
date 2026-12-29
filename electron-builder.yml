@@ -24,11 +24,14 @@ extraResources:
       - '**/*'
       - '!**/__pycache__/**'
       - '!**/*.pyc'
-      - '!**/.venv/**'
+      # 内嵌 Python 解释器随 .venv 一起打包，EXE 运行不依赖本机 Python；
+      # 仅排除随开发产生的数据库、备份与本地密钥等运行时数据。
       - '!**/db.sqlite3'
       - '!**/db.sqlite3-*'
       - '!**/media/**'
       - '!**/local-data/**'
+      - '!**/secrets.json'
+      - '!**/known_hosts'
   - from: frontend/dist
     to: frontend/dist
 copyright: "Copyright (c) 2026 Caigou - https://www.emulatedlab.com/forum.php"
