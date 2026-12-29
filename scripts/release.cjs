@@ -86,6 +86,8 @@ function latestNotes() {
 }
 
 (async () => {
+// 先检查工作区再递增版本，否则 bumpVersion 写入的 package.json 会被误判为未提交改动
+assertCleanWorkspace();
 const version = await bumpVersion();
 const meta = getBuildMeta();
 process.env.NAOP_BUILD_ID = meta.buildId;
@@ -101,8 +103,6 @@ function assertCleanWorkspace() {
     throw new Error(`发版前请先提交工作区改动（${dirty.length} 项未提交），确保源码与 Release 一致`);
   }
 }
-
-assertCleanWorkspace();
 
 // 构建安装版 + 清理旧包
 run('node', [path.join(root, 'electron', 'build.cjs')]);
