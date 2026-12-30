@@ -1,17 +1,17 @@
 {
-  "version": "1.3.35",
-  "buildId": "1.3.35+20261230-2023",
-  "builtAt": "2026-12-30 20:23:22 +08:00",
-  "notes": "**新增**\n- 拓扑画布链路标签默认显示两端真实接口名（如 `ge-0/0/2 ↔ Gi0/3`），带圆角背景胶囊与防遮挡排版：自动避开节点圆、节点名称/IP 及其他链路标签，拖拽节点时实时重排；工具栏可切换「显示接口 / 利用率 / 隐藏接口」。\n\n**修复**\n- 在 LLDP 采集源头 `_normalize_lldp_items()` 统一把数字 ifIndex 映射为对端真实接口名，覆盖拓扑、端口台账、设备详情、右键复制等所有消费方，彻底消除 `528`/`529` 与 `—` 占位；真机 4 台设备 5 条链路已验证两端均为实际接口名。",
+  "version": "1.3.36",
+  "buildId": "1.3.36+20261230-2044",
+  "builtAt": "2026-12-30 20:44:56 +08:00",
+  "notes": "**变更**\n- 拓扑链路标签改为 EVE-NG 风格：每条链路在**两端节点旁**各显示本端真实接口名（如 Juniper 侧 `ge-0/0/2`、Cisco 侧 `Gi0/3`），自动避让节点圆、节点名称/IP、聚合标记与其他标签；工具栏可切换「两端接口名 / 利用率 / 隐藏接口」。\n- 聚合口（LAG）对齐 EVE-NG：聚合成员链路逐条平行绘制（采用后端 `lagOffset`），每条成员各自显示两端真实接口名，并在链路束中点显示单一 `LAG ×N` 徽标；未聚合的多物理链路仍合并为 `×N` 束，避免画布杂乱。\n- 移除「设备配置」页面及其菜单/路由（终端已可完成单设备配置；「批量配置下发」与 `/api/config/*` 后端接口保留）。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.35.exe",
-      "size": 138157566,
-      "sha256": "af14f95f5a1e7a39cd90ad393fc9182686f3152d749efb9bca15fa6ab3ea46fd",
-      "sha512": "5def5dabd9942d370830f3a48ee16c5423cc69b21b10ed26c6c6ac8c9787a8bde0da5e58f75b00e842b048795c2f548f3141f67cdb3d6122d3b545e238fdeafb"
+      "fileName": "Network Automation Setup 1.3.36.exe",
+      "size": 138155894,
+      "sha256": "e7e346a1bac3c881502b84ac76512d0cf39d10369ff8a4508813a1ca8ceec650",
+      "sha512": "a9e9f9545117290ac232216723d7d1477725df57ba6f9688b91347cc79b15f784f0d7b7a1cd156f74284ea296b8bce76332c8f0d17904b96a1928f19bdc46add"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "hLSLbc1po2diG9w64O/01arcltrSBdzmzh0t2/OZmmHuZx3eS/E4upxEme/suVs3DLBGB5SpH2WwO5cI9NmGCA=="
+  "signature": "a1VzFkJHzRiMgsbAjG4Vn1fue0p4sbcCt+lhPmptIgEsgZip4QvqzFjM42/UAd4vGqY1ttrEZx/rsIe0BbIABA=="
 }
