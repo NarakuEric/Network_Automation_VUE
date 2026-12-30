@@ -361,9 +361,7 @@ class DevicePort(models.Model):
         return f'{self.device.name}/{self.name}'
 
     def to_dict(self):
-        peer_name = (self.peer_device_text or '').strip()
-        if not peer_name and self.peer_device:
-            peer_name = self.peer_device.name
+        peer_name = self.peer_device.name if self.peer_device else (self.peer_device_text or '').strip()
 
         return {
             'id': self.id,

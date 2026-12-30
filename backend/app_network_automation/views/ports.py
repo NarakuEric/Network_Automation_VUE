@@ -13,6 +13,7 @@ from ..utils import (
     collect_lldp_neighbors,
     collect_aggregations,
     collect_interface_rates,
+    resolve_lldp_remote_port,
 )
 from .common import _PORT_EXTRA_KEYS, _COLLECT_LOCKS, _COLLECT_LOCKS_GUARD
 
@@ -206,6 +207,26 @@ def api_port_delete(request):
     return JsonResponse({'ok': True, 'deleted': deleted})
 
 
+def _match_peer_device(peer_name):
+    """
+    按 LLDP 系统名匹配已纳管设备，返回 (设备对象, 规范显示名)。
+    Cisco/Juniper 常广播 FQDN（如 Cisco_Vios_R1.cisco.com），
+    命中台账后统一显示台账设备名，避免同一个对端出现多种写法。
+    """
+    name = (peer_name or '').strip()
+    if not name:
+        return None, ''
+    peer = Device.objects.filter(ip_address=name).first()
+    if not peer:
+        peer = Device.objects.filter(name__iexact=name).first()
+    short = name.rstrip('.').split('.')[0].strip()
+    if not peer and short:
+        peer = Device.objects.filter(name__iexact=short).first()
+    if not peer and short:
+        peer = Device.objects.filter(name__icontains=short).first()
+    return peer, (peer.name if peer else name)
+
+
 def _get_collect_lock(device_id):
     with _COLLECT_LOCKS_GUARD:
         if device_id not in _COLLECT_LOCKS:
@@ -284,18 +305,9 @@ def _collect_ports_for_device(device):
         if not local_port:
             continue
 
-        peer_name = (nb.get('neighbor_name') or '').strip()
-        peer_dev = None
-        if peer_name:
-            peer_dev = Device.objects.filter(ip_address=peer_name).first()
-            if not peer_dev:
-                peer_dev = Device.objects.filter(name__iexact=peer_name).first()
-            if not peer_dev:
-                short_name = peer_name.split('.')[0]
-                peer_dev = Device.objects.filter(name__iexact=short_name).first()
-            if not peer_dev:
-                short_name = peer_name.split('.')[0]
-                peer_dev = Device.objects.filter(name__icontains=short_name).first()
+        peer_dev, peer_display = _match_peer_device(nb.get('neighbor_name'))
+        # Juniper 默认以 SNMP ifIndex 作为 LLDP 端口 ID，映射回真实接口名
+        peer_port = resolve_lldp_remote_port(peer_dev, nb.get('neighbor_port'))
 
         agg_info = port_to_agg.get(local_port.lower())
         if agg_info:
@@ -314,8 +326,8 @@ def _collect_ports_for_device(device):
                 name=local_port,
                 defaults={
                     'peer_device': peer_dev,
-                    'peer_device_text': peer_name,
-                    'peer_port': (nb.get('neighbor_port') or '').strip(),
+                    'peer_device_text': peer_display,
+                    'peer_port': peer_port,
                     'status': _auto_status(intf_rates, local_port),
                     'port_type': port_type,
                     'description': desc,
@@ -336,10 +348,9 @@ def _collect_ports_for_device(device):
                 obj.extra = {**(obj.extra or {}), **_auto_extra(intf_rates, local_port)}
             if rate_info.get('speed'):
                 obj.speed = _clean_speed(rate_info['speed'])
-            if peer_dev:
-                obj.peer_device_text = peer_name
-                obj.peer_device = peer_dev
-            obj.peer_port = (nb.get('neighbor_port') or '').strip()
+            obj.peer_device = peer_dev
+            obj.peer_device_text = peer_display
+            obj.peer_port = peer_port
             obj.is_auto = True
             if agg_info:
                 obj.port_type = port_type

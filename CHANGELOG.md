@@ -4,6 +4,14 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.34] — 2026-12-30 Juniper 端口采集数据归一化
+
+**修复**
+- Juniper 接口状态全被误判为「管理关闭」：`show interfaces statistics` 的 `Physical interface: ge-0/0/1, Enabled, Physical link is Up` 中管理状态捕获组把逗号一起吞掉（`Enabled,`），导致所有端口落成 `admin_down`。现用 `[^,\s]+` 精确解析，真机实测 `ge-0/0/1`、`ge-0/0/2` 恢复为 `Up`。
+- Juniper LLDP 对端端口显示为 `528` / `529` 等数字：Juniper 默认用 SNMP ifIndex 作为 LLDP Port ID。现从 `show interfaces statistics` 解析 ifIndex→接口名映射并缓存，采集端口与构建拓扑时统一把数字还原成 `ge-0/0/1` 等真实接口名。
+- 对端设备名统一规范化：Cisco/Juniper 广播的 FQDN（如 `Cisco_Vios_R1.cisco.com`）命中台账后统一显示台账设备名，避免同一设备出现多种写法；管理关闭状态在端口表改用警告色标签。
+- SSH 采集遇到瞬时连接重置（`WinError 10054` / banner reset）自动重试，提升批量采集稳定性。
+
 ## [1.3.33] — 2026-12-30 SSH 算法兼容降级处理
 
 **修复**

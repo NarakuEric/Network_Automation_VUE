@@ -244,19 +244,31 @@ def _is_kex_error(exc):
 
 
 def _safe_ssh_connect(**kwargs):
-    """现代算法优先，遇到老设备 KEX 不兼容时自动降级重试一次。"""
+    """现代算法优先，老设备 KEX 不兼容自动降级；瞬时连接重置自动重试。"""
     from netmiko import ConnectHandler
-    with SSH_SEMAPHORE:
+    for attempt in range(3):
         try:
-            return ConnectHandler(**kwargs)
-        except Exception as first_exc:
-            if not _is_kex_error(first_exc):
-                raise
-            logger.info('[ssh] 现代算法协商失败，尝试兼容旧设备算法：%s', first_exc)
-            with _legacy_ssh_algorithms():
-                legacy_kwargs = dict(kwargs)
-                legacy_kwargs.setdefault('disabled_algorithms', DISABLED_ALGORITHMS_FOR_LEGACY)
-                return ConnectHandler(**legacy_kwargs)
+            with SSH_SEMAPHORE:
+                try:
+                    return ConnectHandler(**kwargs)
+                except Exception as first_exc:
+                    if not _is_kex_error(first_exc):
+                        raise
+                    logger.info('[ssh] 现代算法协商失败，尝试兼容旧设备算法：%s', first_exc)
+                    with _legacy_ssh_algorithms():
+                        legacy_kwargs = dict(kwargs)
+                        legacy_kwargs.setdefault('disabled_algorithms', DISABLED_ALGORITHMS_FOR_LEGACY)
+                        return ConnectHandler(**legacy_kwargs)
+        except Exception as exc:
+            msg = str(exc).lower()
+            transient = ('10054' in msg or 'connection reset' in msg
+                         or 'error reading ssh protocol banner' in msg
+                         or 'connection aborted' in msg)
+            if attempt < 2 and transient:
+                logger.info('[ssh] 连接被瞬时重置，准备重试 %d/2：%s', attempt + 1, exc)
+                time.sleep(0.8 * (attempt + 1))
+                continue
+            raise
 
 
 def classify_connect_error(exc):
@@ -2606,8 +2618,8 @@ def _build_topology_locked(now):
             if not peer or peer.id == d.id:
                 continue
 
-            local_port = nb['local_port']
-            remote_port = nb['neighbor_port']
+            local_port = resolve_lldp_remote_port(d, nb['local_port'])
+            remote_port = resolve_lldp_remote_port(peer, nb['neighbor_port'])
 
             if not local_port:
                 continue
@@ -2619,7 +2631,9 @@ def _build_topology_locked(now):
                 d_key = _normalize_name(d.name)
                 candidates = index.get(d_key, [])
                 for cand in candidates:
-                    if _norm_intf(cand['peer_remote']) == _norm_intf(local_port):
+                    cand_remote = resolve_lldp_remote_port(peer, cand['peer_remote'])
+                    local_real = resolve_lldp_remote_port(d, local_port)
+                    if _norm_intf(cand_remote) == _norm_intf(local_real):
                         peer_local_real = cand['peer_local']
                         break
 
@@ -2648,8 +2662,8 @@ def _build_topology_locked(now):
             if not peer or peer.id == d.id:
                 continue
 
-            local_port = nb['local_port']
-            remote_port = nb['neighbor_port']
+            local_port = resolve_lldp_remote_port(d, nb['local_port'])
+            remote_port = resolve_lldp_remote_port(peer, nb['neighbor_port'])
 
             if not local_port or not remote_port or remote_port == '0':
                 continue
@@ -2845,6 +2859,7 @@ def collect_interface_rates(device):
         elif dtype.startswith('juniper'):
             out = conn.send_command('show interfaces statistics', read_timeout=90)
             result = _parse_juniper_intf_rates(out)
+            _JUNIPER_IFINDEX_CACHE[device.ip_address] = _parse_juniper_ifindex_map(out)
 
         elif dtype.startswith(('hp', 'h3c')):
             out = conn.send_command('display interface', read_timeout=90)
@@ -3432,15 +3447,65 @@ def _parse_cisco_nxos_intf_brief(text):
     return result
 
 
+# Juniper 物理口 SNMP ifIndex → 接口名映射（按设备 IP 缓存，供 LLDP 对端端口归一化）
+_JUNIPER_IFINDEX_CACHE = {}
+
+
+def _parse_juniper_ifindex_map(text):
+    """从 `show interfaces statistics` 解析 SNMP ifIndex → 物理接口名。"""
+    mapping = {}
+    for block in re.split(r'\n(?=Physical interface:\s)', text):
+        m = re.match(r'Physical interface:\s+([^,\s]+),', block)
+        if not m:
+            continue
+        name = m.group(1)
+        for idx in re.findall(r'SNMP ifIndex:\s*(\d+)', block):
+            mapping[idx] = name
+        im = re.search(r'Interface index:\s*(\d+)', block)
+        if im:
+            mapping.setdefault(im.group(1), name)
+    return mapping
+
+
+def get_juniper_ifindex_map(device, refresh=False):
+    """获取 Juniper 设备的 ifIndex 映射；未缓存时按需采集一次。"""
+    if not device or not (device.netmiko_type or '').startswith('juniper'):
+        return {}
+    ip = device.ip_address
+    if not refresh and ip in _JUNIPER_IFINDEX_CACHE:
+        return _JUNIPER_IFINDEX_CACHE[ip]
+    try:
+        collect_interface_rates(device)
+    except Exception as e:
+        logger.info('[ifindex] %s 采集失败: %s', device.name, e)
+    return _JUNIPER_IFINDEX_CACHE.get(ip, {})
+
+
+def resolve_lldp_remote_port(peer_device, remote_port):
+    """
+    归一化 LLDP 对端端口：Juniper 默认以 SNMP ifIndex（如 528）作为 LLDP Port ID，
+    对端设备看到的是数字端口，这里映射为真实接口名（如 ge-0/0/1）。
+    """
+    port = str(remote_port or '').strip()
+    if not port.isdigit() or not peer_device:
+        return port
+    if not (peer_device.netmiko_type or '').startswith('juniper'):
+        return port
+    mapping = get_juniper_ifindex_map(peer_device)
+    return mapping.get(port, port)
+
+
 def _parse_juniper_intf_rates(text):
     result = {}
     blocks = re.split(r'\n(?=Physical interface:\s)', text)
 
     for block in blocks:
+        # 逗号不能落入管理状态捕获组，否则 Enabled, 会被误判为 admin_down
         m = re.match(
-            r'Physical interface:\s+(\S+),\s+(\S+)'
-            r'(?:,\s+Physical link is\s+(\S+))?',
+            r'Physical interface:\s+([^,\s]+),\s*([^,\s]+)'
+            r'(?:,\s*Physical link is\s*([^,\s]+))?',
             block,
+            re.IGNORECASE,
         )
         if not m:
             continue
@@ -3457,11 +3522,11 @@ def _parse_juniper_intf_rates(text):
             status = 'down'
 
         speed_bps = 0
-        sp_mbps = re.search(r'Speed:\s+(\d+)\s*mbps', block)
+        sp_mbps = re.search(r'Speed:\s+(\d+)\s*mbps', block, re.IGNORECASE)
         if sp_mbps:
             speed_bps = int(sp_mbps.group(1)) * 1_000_000
         else:
-            sp_gbps = re.search(r'Speed:\s+(\d+)\s*Gbps', block)
+            sp_gbps = re.search(r'Speed:\s+(\d+)\s*Gbps', block, re.IGNORECASE)
             if sp_gbps:
                 speed_bps = int(sp_gbps.group(1)) * 1_000_000_000
 

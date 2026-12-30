@@ -22,7 +22,7 @@
         <el-table-column prop="speed" label="速率" width="100" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'up' ? 'success' : row.status === 'down' ? 'danger' : 'info'" size="small">{{ row.statusLabel }}</el-tag>
+            <el-tag :type="row.status === 'up' ? 'success' : row.status === 'down' ? 'danger' : row.status === 'admin_down' ? 'warning' : 'info'" size="small">{{ row.statusLabel }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="description" label="描述" min-width="150" show-overflow-tooltip />
