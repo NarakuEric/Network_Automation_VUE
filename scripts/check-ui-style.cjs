@@ -1,18 +1,17 @@
 /**
- * UI 风格守卫：禁止 Windows / HTML 原生表单与对话框控件，统一使用 Element Plus。
- * 接入 npm run build:web，违规直接构建失败（对齐 EVE-NG Lab Exam）。
+ * UI 风格守卫：前端 UI 全部使用 Element Plus，禁止 HTML / 浏览器原生表单与对话框控件。
+ * 接入 npm run build:web，违规直接构建失败。
  *
- * 白名单口径：自定义图标关闭按钮 <button>（终端胶囊、弹窗关闭、拓扑筛选芯片）与
- * CSV 上传隐藏 <input type="file"> 属于样式受限的辅助控件，不改变业务表单口径；
- * 业务表单、下拉选择、对话框与消息提示一律必须使用 Element Plus。
+ * 唯一例外：拓扑脚本 topology-legacy.js 通过原生 DOM 注入详情卡按钮，
+ * 这些按钮必须带 Element Plus 的 el-button 类以保持一致外观。
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..', 'frontend', 'src');
 const forbidden = [
-  { re: /<(?:select|option|datalist|dialog)\b/i, label: 'HTML 原生选择/对话框控件' },
-  { re: /<input\b(?![^>]*type="file")/i, label: 'HTML 原生输入框（文件上传除外）' },
+  { re: /<(?:select|option|datalist|dialog|input|table|label)\b/i, label: 'HTML 原生控件' },
+  { re: /<button\b/i, label: 'HTML 原生按钮（请改用 el-button）' },
   { re: /\bwindow\.(?:confirm|alert|prompt)\s*\(/, label: '浏览器原生弹窗' },
   { re: /(?<!ElMessageBox\.)\b(?:alert|confirm|prompt)\s*\(\s*['"`]/, label: '原生弹窗调用' },
 ];
@@ -28,13 +27,18 @@ function walk(dir, files = []) {
 
 let errors = 0;
 for (const file of walk(root)) {
+  const rel = path.relative(root, file).replace(/\\/g, '/');
+  const isTopologyLegacy = rel === 'assets/topology-legacy.js';
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   lines.forEach((line, i) => {
     for (const rule of forbidden) {
-      if (rule.re.test(line)) {
-        console.error(`[ui-style] ${path.relative(root, file)}:${i + 1} ${rule.label}: ${line.trim()}`);
-        errors++;
+      if (!rule.re.test(line)) continue;
+      // 拓扑详情卡由原生 DOM 注入，允许带 el-button 类的按钮
+      if (isTopologyLegacy && rule.label.startsWith('HTML 原生按钮') && /class="[^"]*\bel-button\b/.test(line)) {
+        continue;
       }
+      console.error(`[ui-style] ${rel}:${i + 1} ${rule.label}: ${line.trim()}`);
+      errors++;
     }
   });
 }
@@ -42,4 +46,4 @@ if (errors) {
   console.error(`[ui-style] 发现 ${errors} 处违规，请改用 Element Plus 组件。`);
   process.exit(1);
 }
-console.log('[ui-style] 通过：未使用原生控件');
+console.log('[ui-style] 通过：全部前端 UI 使用 Element Plus');

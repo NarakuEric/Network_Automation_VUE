@@ -9,28 +9,28 @@
             @click="store.setActiveSession(s.id)">
             <span class="term-tab-dot" />
             <span class="term-tab-name">{{ s.device.name || s.device.ip || s.device.ip_address || s.key }}</span>
-            <button type="button" class="term-tab-close" title="关闭会话" @click.stop="closeSession(s.id)">×</button>
+            <el-button text circle size="small" class="term-tab-close" title="关闭会话" @click.stop="closeSession(s.id)"><el-icon><Close /></el-icon></el-button>
           </div>
         </div>
         <div class="term-header-right">
-          <button type="button" class="term-icon-btn" :class="{ on: sidebarOpen }" title="快捷命令" @click="toggleSidebar">
+          <el-button text circle size="small" class="term-icon-btn" :class="{ on: sidebarOpen }" title="快捷命令" @click="toggleSidebar">
             <el-icon :size="15"><Collection /></el-icon>
-          </button>
-          <button type="button" class="term-icon-btn" title="搜索输出" @click="searchOpen = !searchOpen">
+          </el-button>
+          <el-button text circle size="small" class="term-icon-btn" title="搜索输出" @click="searchOpen = !searchOpen">
             <el-icon :size="15"><Search /></el-icon>
-          </button>
-          <button type="button" class="term-icon-btn" :class="{ on: settingsOpen }" title="终端设置" @click="settingsOpen = !settingsOpen">
+          </el-button>
+          <el-button text circle size="small" class="term-icon-btn" :class="{ on: settingsOpen }" title="终端设置" @click="settingsOpen = !settingsOpen">
             <el-icon :size="15"><Setting /></el-icon>
-          </button>
-          <button type="button" class="term-icon-btn" title="最小化到胶囊" @click="store.minimizeTerminal()">
+          </el-button>
+          <el-button text circle size="small" class="term-icon-btn" title="最小化到胶囊" @click="store.minimizeTerminal()">
             <el-icon :size="15"><Minus /></el-icon>
-          </button>
-          <button type="button" class="term-icon-btn" :title="store.terminal.fullscreen ? '退出全屏' : '全屏'" @click="store.terminal.fullscreen = !store.terminal.fullscreen">
+          </el-button>
+          <el-button text circle size="small" class="term-icon-btn" :title="store.terminal.fullscreen ? '退出全屏' : '全屏'" @click="store.terminal.fullscreen = !store.terminal.fullscreen">
             <el-icon :size="15"><component :is="store.terminal.fullscreen ? 'Aim' : 'FullScreen'" /></el-icon>
-          </button>
-          <button type="button" class="term-icon-btn danger" title="关闭全部终端" @click="store.closeTerminal()">
+          </el-button>
+          <el-button text circle size="small" class="term-icon-btn danger" title="关闭全部终端" @click="store.closeTerminal()">
             <el-icon :size="15"><Close /></el-icon>
-          </button>
+          </el-button>
         </div>
       </div>
 
@@ -73,10 +73,10 @@
           </div>
           <div class="term-sidebar-list">
             <el-empty v-if="!snippets.length" description="暂无适用命令" :image-size="48" />
-            <button v-for="c in snippets" :key="c.id || c.name" type="button" class="term-snippet"
+            <el-button v-for="c in snippets" :key="c.id || c.name" size="small" plain class="term-snippet"
               :title="`${c.command}\n${c.description || '点击填入终端，按回车执行'}`" @click="runSnippet(c.command)">
               {{ c.name }}
-            </button>
+            </el-button>
           </div>
         </aside>
       </div>
@@ -89,7 +89,7 @@
     <span class="pill-icon"><el-icon :size="14"><Monitor /></el-icon></span>
     <span class="pill-text">SSH · {{ activeDeviceName }}</span>
     <span class="pill-badge">{{ store.terminal.sessions.length }}</span>
-    <button type="button" class="pill-close" title="关闭全部终端" @click.stop="store.closeTerminal()">×</button>
+    <el-button text circle size="small" class="pill-close" title="关闭全部终端" @click.stop="store.closeTerminal()"><el-icon><Close /></el-icon></el-button>
   </div>
 </template>
 
@@ -428,13 +428,10 @@ onBeforeUnmount(() => {
 .term-tab.active { background: #0b1120; color: #fff; }
 .term-tab-dot { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; }
 .term-tab-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-.term-tab-close { border: 0; background: transparent; color: #94a3b8; font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; }
+.term-tab-close { color: #94a3b8; }
 .term-tab-close:hover { color: #f87171; }
 .term-header-right { display: flex; align-items: center; gap: 2px; flex: none; }
-.term-icon-btn {
-  width: 30px; height: 30px; display: grid; place-items: center;
-  border: 0; border-radius: 6px; background: transparent; color: #94a3b8; cursor: pointer;
-}
+.term-icon-btn { width: 30px; height: 30px; color: #94a3b8; }
 .term-icon-btn:hover, .term-icon-btn.on { background: #0f172a; color: #fff; }
 .term-icon-btn.danger:hover { background: rgba(239, 68, 68, .15); color: #f87171; }
 
@@ -458,11 +455,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #0f172a;
 }
 .term-sidebar-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
-.term-snippet {
-  text-align: left; border: 1px solid transparent; border-radius: 5px;
-  padding: 7px 9px; background: transparent; color: #e2e8f0;
-  font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+.term-snippet { width: 100%; text-align: left; color: #e2e8f0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-snippet:hover { background: #0f172a; color: #fff; border-color: #334155; }
 
 .term-floating-pill {
@@ -484,9 +477,6 @@ onBeforeUnmount(() => {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   display: grid; place-items: center; background: #409eff; color: #fff; font-size: 11px;
 }
-.pill-close {
-  border: 0; background: transparent; color: var(--naop-muted, #6b7280);
-  font-size: 16px; line-height: 1; padding: 0 2px; cursor: pointer;
-}
+.pill-close { color: var(--naop-muted, #6b7280); }
 .pill-close:hover { color: #ef4444; }
 </style>

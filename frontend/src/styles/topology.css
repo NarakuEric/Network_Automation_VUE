@@ -70,24 +70,8 @@ html.dark .topo-card {
   background: var(--t-soft);
 }
 .topo-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.topo-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-  font-family: inherit;
-  color: var(--t-muted);
-  background: var(--t-surface);
-  border: 1px solid var(--t-border);
-  border-radius: 13px;
-  cursor: pointer;
-  transition: all .15s;
-}
-.topo-chip:hover { color: var(--t-primary); border-color: var(--t-primary); }
-.topo-chip.is-active { color: var(--t-text); border-color: var(--t-primary); background: var(--t-surface); }
-.topo-chip:not(.is-active) { opacity: .6; }
+.topo-chip { gap: 6px; border-radius: 13px; font-weight: 500; }
+.topo-chip.is-active { font-weight: 600; }
 .chip-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .chip-count {
   min-width: 16px; padding: 0 5px; border-radius: 8px;
@@ -242,11 +226,7 @@ html.dark .topo-grid-layer {
   padding: 11px 14px; border-bottom: 1px solid var(--t-border);
 }
 .topo-panel-head h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--t-text); }
-.topo-panel-close {
-  border: 0; background: transparent; color: var(--t-muted);
-  font-size: 19px; line-height: 1; cursor: pointer; padding: 2px 5px; border-radius: 4px;
-}
-.topo-panel-close:hover { background: var(--t-soft); color: var(--t-text); }
+.topo-panel-close { flex: none; }
 .topo-panel-body { flex: 1; overflow-y: auto; padding: 14px; font-size: 12.5px; color: var(--t-text); }
 
 .panel-device { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -305,12 +285,7 @@ html.dark .badge.err, html.dark .badge.off { color: #f87171; }
 .topo-detail-head-info { flex: 1; min-width: 0; }
 .topo-detail-head-info h3 { margin: 0 0 3px; font-size: 15px; font-weight: 600; color: var(--t-text); }
 .topo-detail-head-info .sub { font-size: 12px; color: var(--t-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
-.topo-detail-head .close-btn {
-  width: 28px; height: 28px; display: grid; place-items: center;
-  border: 0; border-radius: 6px; background: transparent;
-  color: var(--t-muted); font-size: 20px; cursor: pointer;
-}
-.topo-detail-head .close-btn:hover { background: var(--t-soft); color: var(--t-text); }
+.topo-detail-head .close-btn { color: var(--t-muted); font-size: 16px; }
 .topo-detail-body { flex: 1; overflow-y: auto; padding: 16px 18px; }
 
 .td-section { margin-bottom: 18px; }
@@ -322,15 +297,7 @@ html.dark .badge.err, html.dark .badge.off { color: #f87171; }
 }
 .td-sub { font-size: 11.5px; color: var(--t-muted); font-weight: 400; }
 .td-actions { display: flex; align-items: center; gap: 8px; }
-.td-action {
-  height: 28px; padding: 0 11px; font-size: 12px; font-family: inherit;
-  color: var(--t-text); background: var(--t-surface);
-  border: 1px solid var(--t-border); border-radius: 5px; cursor: pointer;
-  transition: all .15s;
-}
-.td-action:hover { color: var(--t-primary); border-color: var(--t-primary); }
-.td-action.primary { color: #fff; background: var(--t-primary); border-color: var(--t-primary); }
-.td-action.primary:hover { filter: brightness(1.06); color: #fff; }
+.td-action { font-size: 12px; }
 .td-actions-bottom { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 .td-badge {

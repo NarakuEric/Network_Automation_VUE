@@ -13,10 +13,6 @@
       <el-button @click="exportCsv">导出 CSV</el-button>
       <span class="toolbar-count">{{ selected.length ? `已选中 ${selected.length} 台 / 共 ${total} 台` : `共 ${total} 台设备` }}</span>
       <div class="spacer"></div>
-      <el-select v-model="sourceFilter" clearable placeholder="全部来源" style="width:130px" @change="load(1)">
-        <el-option label="真实设备" :value="false" />
-        <el-option label="模拟器" :value="true" />
-      </el-select>
       <el-input v-model="keyword" placeholder="搜索名称 / IP / 厂商" clearable style="width:200px" @keyup.enter="load(1)" @clear="load(1)" />
       <el-select v-model="statusFilter" placeholder="状态" clearable style="width:110px" @change="load(1)">
         <el-option label="在线" value="online" /><el-option label="告警" value="alarm" /><el-option label="离线" value="offline" />
@@ -39,7 +35,7 @@
         <el-table-column prop="user" label="用户名" width="100" sortable="custom" />
         <el-table-column prop="vendor" label="厂商信息" width="110" sortable="custom">
           <template #default="{ row }">
-            <span v-if="row.vendor && row.vendor !== '待识别'" class="vendor-tag">{{ row.vendor }}</span>
+            <el-tag v-if="row.vendor && row.vendor !== '待识别'" size="small" class="vendor-tag" effect="light">{{ row.vendor }}</el-tag>
             <span v-else class="naop-muted">待识别</span>
           </template>
         </el-table-column>
@@ -49,7 +45,9 @@
         <el-table-column prop="version" label="操作系统版本" min-width="140" sortable="custom" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="100" sortable="custom">
           <template #default="{ row }">
-            <span class="status-badge" :class="'st-' + row.status"><i class="st-dot" />{{ statusLabel[row.status] || row.status }}</span>
+            <el-tag size="small" :type="statusType[row.status] || 'info'" effect="light" class="status-tag">
+              <i class="st-dot" />{{ statusLabel[row.status] || row.status }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
@@ -72,12 +70,6 @@
     <el-dialog v-model="formVisible" :title="editing ? '编辑设备' : '添加设备'" width="560px" destroy-on-close>
       <el-form :model="form" label-width="100px">
         <el-form-item label="管理 IP" required><el-input v-model="form.ip" placeholder="如 192.168.1.1" /></el-form-item>
-        <el-form-item label="设备来源">
-          <el-radio-group v-model="form.is_simulator">
-            <el-radio :value="false">真实设备</el-radio>
-            <el-radio :value="true">模拟器（EVE-NG）</el-radio>
-          </el-radio-group>
-        </el-form-item>
         <el-form-item label="设备类型" required>
           <el-select v-model="form.device_category" style="width:100%">
             <el-option v-for="(label, key) in typeLabel" :key="key" :label="label" :value="key" />
@@ -98,10 +90,11 @@
 
     <el-dialog v-model="importVisible" title="批量导入设备" width="620px" destroy-on-close>
       <div class="naop-toolbar">
-        <input ref="csvFile" type="file" accept=".csv,text/csv" style="display:none" @change="onCsvFile">
-        <el-button size="small" @click="csvFile?.click()">选择 CSV 文件</el-button>
+        <el-upload :auto-upload="false" :show-file-list="false" accept=".csv,text/csv" :on-change="onCsvFileChange">
+          <el-button size="small">选择 CSV 文件</el-button>
+        </el-upload>
         <el-button size="small" @click="downloadTemplate">下载模板</el-button>
-        <span class="naop-muted">列：ip,username,password,port,device_category,device_type,is_simulator</span>
+        <span class="naop-muted">列：ip,username,password,port,device_category,device_type（来源自动识别）</span>
       </div>
       <el-input v-model="csvText" type="textarea" :rows="7" placeholder="或直接粘贴 CSV 内容（首行为表头）" class="naop-mono" />
       <div v-if="importResults.length" class="naop-pre" style="max-height:180px;margin-top:10px">{{ importResults.join('\n') }}</div>
@@ -125,21 +118,15 @@
       <template v-if="scanResult.length">
         <el-divider content-position="left">扫描结果 · {{ scanSummary }}</el-divider>
         <div class="scan-result-list">
-          <label v-for="r in scanResult" :key="r.ip" class="scan-result-item" :class="{ 'sr-existing': r.exists }">
+          <div v-for="r in scanResult" :key="r.ip" class="scan-result-item" :class="{ 'sr-existing': r.exists }">
             <el-checkbox v-model="scanSelected[r.ip]" :disabled="r.exists" />
             <span class="sr-ip">{{ r.ip }}</span>
             <span class="sr-port">{{ r.port }}/tcp 开放</span>
             <el-tag v-if="r.exists" size="small" type="warning">已存在</el-tag>
-          </label>
+          </div>
         </div>
         <el-divider content-position="left">直接添加选中的设备</el-divider>
         <el-form label-width="100px">
-          <el-form-item label="设备来源">
-            <el-radio-group v-model="batchAdd.is_simulator">
-              <el-radio :value="false">真实设备</el-radio>
-              <el-radio :value="true">模拟器（EVE-NG）</el-radio>
-            </el-radio-group>
-          </el-form-item>
           <el-form-item label="设备类型" required>
             <el-select v-model="batchAdd.device_category" style="width:100%">
               <el-option v-for="(label, key) in typeLabel" :key="key" :label="label" :value="key" />
@@ -168,13 +155,24 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="progressVisible" title="批量添加进度" width="620px" :close-on-click-modal="false">
-      <div class="naop-muted" style="margin-bottom:10px">{{ progressText }}</div>
-      <div v-for="p in batchProgress" :key="p.ip" class="bp-line" :class="'state-' + p.state">
-        <span class="bp-icon">{{ p.state === 'done' ? '✓' : p.state === 'failed' ? '✕' : p.state === 'connecting' ? '◐' : '○' }}</span>
-        <span class="bp-ip">{{ p.ip }}</span>
-        <span class="bp-msg">{{ p.msg }}</span>
+    <el-dialog v-model="progressVisible" title="批量添加进度" width="640px" :close-on-click-modal="false">
+      <div class="bp-summary">
+        <span>{{ progressText }}</span>
+        <span class="naop-muted">{{ progressPercent }}%</span>
       </div>
+      <el-progress :percentage="progressPercent" :stroke-width="8" :show-text="false" />
+      <el-table :data="batchProgress" size="small" class="bp-table" max-height="320">
+        <el-table-column prop="ip" label="管理 IP" width="160" class-name="naop-mono" />
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.state === 'done'" type="success" size="small" effect="light">成功</el-tag>
+            <el-tag v-else-if="row.state === 'failed'" type="danger" size="small" effect="light">失败</el-tag>
+            <el-tag v-else-if="row.state === 'connecting'" type="primary" size="small" effect="light">连接中</el-tag>
+            <el-tag v-else type="info" size="small" effect="plain">等待</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="msg" label="结果" min-width="180" show-overflow-tooltip />
+      </el-table>
       <template #footer>
         <el-button :disabled="batchAdding" @click="progressVisible = false">关闭</el-button>
       </template>
@@ -196,11 +194,15 @@ const statusType = { online: 'success', alarm: 'warning', offline: 'danger' };
 const sortField = ref('ip');
 const sortOrder = ref('asc');
 const collecting = ref(false);
+const progressPercent = computed(() => {
+  if (!batchProgress.value.length) return 0;
+  const done = batchProgress.value.filter((p) => p.state === 'done' || p.state === 'failed').length;
+  return Math.round(done / batchProgress.value.length * 100);
+});
 let sse = null;
 
 const rows = ref([]);
 const importVisible = ref(false);
-const csvFile = ref(null);
 const csvText = ref('');
 const importing = ref(false);
 const importResults = ref([]);
@@ -209,19 +211,18 @@ const page = ref(1);
 const size = ref(20);
 const keyword = ref('');
 const statusFilter = ref('');
-const sourceFilter = ref('');
 const selected = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const formVisible = ref(false);
 const editing = ref(null);
-const form = reactive({ ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false, is_simulator: false });
+const form = reactive({ ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false });
 const scanVisible = ref(false);
 const scanning = ref(false);
 const scanForm = reactive({ targets: '', port: 22, concurrency: 50, timeout: 1.0 });
 const scanResult = ref([]);
 const scanSelected = reactive({});
-const batchAdd = reactive({ device_category: 'auto', username: '', password: '', device_type: '', is_simulator: false });
+const batchAdd = reactive({ device_category: 'auto', username: '', password: '', device_type: '' });
 const batchAdding = ref(false);
 const progressVisible = ref(false);
 const batchProgress = ref([]);
@@ -237,7 +238,6 @@ async function load(p = page.value) {
       status: statusFilter.value || undefined,
       sort: sortField.value,
       order: sortOrder.value,
-      is_simulator: sourceFilter.value === '' ? undefined : (sourceFilter.value ? '1' : '0'),
     });
     rows.value = res.devices || [];
     total.value = res.total || 0;
@@ -247,13 +247,13 @@ async function load(p = page.value) {
 
 function openAdd() {
   editing.value = null;
-  Object.assign(form, { ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false, is_simulator: false });
+  Object.assign(form, { ip: '', device_category: 'auto', username: '', password: '', port: 22, has_password: false });
   formVisible.value = true;
 }
 
 function openEdit(row) {
   editing.value = row;
-  Object.assign(form, { ip: row.ip, device_category: row.type, username: row.user, password: '', port: row.port || 22, has_password: row.has_password, is_simulator: !!row.is_simulator });
+  Object.assign(form, { ip: row.ip, device_category: row.type, username: row.user, password: '', port: row.port || 22, has_password: row.has_password, });
   formVisible.value = true;
 }
 
@@ -262,7 +262,7 @@ async function save() {
   try {
     const payload = {
       ip: form.ip, device_category: form.device_category, username: form.username,
-      password: form.password, port: form.port, is_simulator: form.is_simulator,
+      password: form.password, port: form.port,
     };
     if (editing.value) {
       await api.post(`/api/devices/${editing.value.id}/update/`, payload);
@@ -384,7 +384,6 @@ async function batchAddFromScan() {
         port: scanForm.port,
         device_category: batchAdd.device_category,
         device_type: batchAdd.device_type,
-        is_simulator: batchAdd.is_simulator,
       });
       item.state = 'done'; item.msg = r.device?.name || '添加成功';
       okCount++;
@@ -412,7 +411,6 @@ async function exportCsv() {
     page: 1, size: 100000, all: 1,
     q: keyword.value.trim() || undefined,
     status: statusFilter.value || undefined,
-    is_simulator: sourceFilter.value === '' ? undefined : (sourceFilter.value ? '1' : '0'),
   });
   const all = res.devices || [];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -434,11 +432,11 @@ function parseCsvLine(line) {
   out.push(cur);
   return out;
 }
-async function onCsvFile(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  csvText.value = await file.text();
-  e.target.value = '';
+async function onCsvFileChange(uploadFile) {
+  const raw = uploadFile?.raw;
+  if (!raw) return;
+  try { csvText.value = await raw.text(); }
+  catch { ElMessage.warning('CSV 文件读取失败'); }
 }
 async function runImport() {
   const lines = csvText.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -446,8 +444,7 @@ async function runImport() {
   const header = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
   const idx = (name) => header.indexOf(name);
   const ii = idx('ip'), ui = idx('username'), pi = idx('password'),
-    poi = idx('port'), ci = idx('device_category'), ti = idx('device_type'),
-    si = idx('is_simulator');
+    poi = idx('port'), ci = idx('device_category'), ti = idx('device_type');
   if (ii < 0 || ui < 0 || pi < 0) return ElMessage.warning('表头必须包含 ip,username,password');
   importing.value = true;
   importResults.value = [];
@@ -461,7 +458,6 @@ async function runImport() {
         port: Number(c[poi] || 22) || 22,
         device_category: (c[ci] || 'auto').trim() || 'auto',
         device_type: (c[ti] || '').trim(),
-        is_simulator: si >= 0 && ['true', '1', 'yes', '是'].includes((c[si] || '').trim().toLowerCase()),
       };
       if (!payload.ip) { importResults.value.push(`第 ${i + 1} 行：缺少 IP，跳过`); continue; }
       try {
@@ -482,26 +478,14 @@ onBeforeUnmount(() => { sse?.close(); sse = null; });
 
 <style scoped>
 .toolbar-count { font-size: 12px; color: var(--naop-muted); white-space: nowrap; }
-.vendor-tag { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
-.status-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
-.st-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-.st-online { color: var(--el-color-success); }
-.st-online .st-dot { background: var(--el-color-success); }
-.st-alarm { color: var(--el-color-warning); }
-.st-alarm .st-dot { background: var(--el-color-warning); }
-.st-offline { color: var(--el-color-danger); }
-.st-offline .st-dot { background: var(--el-color-danger); }
+.bp-summary { display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin-bottom: 10px; }
+.bp-table { margin-top: 14px; }
+.status-tag { display: inline-flex; align-items: center; gap: 5px; }
+.st-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: currentColor; }
 .scan-result-list { max-height: 220px; overflow: auto; border: 1px solid var(--naop-border); border-radius: 8px; padding: 6px; }
 .scan-result-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; font-size: 12px; }
 .scan-result-item:hover { background: var(--naop-bg); }
 .scan-result-item.sr-existing { opacity: 0.65; }
 .sr-ip { font-family: Consolas, monospace; font-weight: 600; min-width: 140px; }
 .sr-port { color: var(--naop-muted); flex: 1; }
-.bp-line { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--naop-border); font-size: 12px; }
-.bp-icon { width: 18px; text-align: center; font-weight: 700; }
-.bp-ip { font-family: Consolas, monospace; min-width: 140px; }
-.bp-msg { color: var(--naop-muted); flex: 1; }
-.state-done .bp-icon, .state-done .bp-msg { color: #16a34a; }
-.state-failed .bp-icon, .state-failed .bp-msg { color: #dc2626; }
-.state-connecting .bp-icon { color: #2563eb; }
 </style>

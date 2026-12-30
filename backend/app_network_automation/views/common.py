@@ -245,13 +245,26 @@ def _apply_device_sort(devices, sort_field='ip', order='asc'):
     return sorted(devices, key=_make_device_sort_key(attr), reverse=reverse)
 
 
-def _guess_device_category(info, is_simulator=False):
-    """设备类型判断：模拟器按 EVE-NG intel 目录，真实设备按厂商/型号特征。"""
-    if is_simulator:
+def detect_device_source(info):
+    """自动判断设备来源与类型：命中 EVE-NG intel 目录视为模拟器，否则按真实设备规则。"""
+    from ..simulator_intel import classify_simulator_device
+    category, node_id = classify_simulator_device(info)
+    if category and node_id:
+        return category, True, node_id
+    return _guess_real_device_category(info), False, None
+
+
+def _guess_device_category(info, is_simulator=None):
+    """设备类型判断（自动识别来源）：模拟器按 EVE-NG intel 目录，真实设备按厂商/型号特征。"""
+    if is_simulator is not False:
         from ..simulator_intel import classify_simulator_device
         category, _ = classify_simulator_device(info)
         if category:
             return category
+    return _guess_real_device_category(info)
+
+
+def _guess_real_device_category(info):
     vendor = (info.get('vendor') or '').lower()
     model = (info.get('model') or '').lower()
     os_type = (info.get('os_type') or '').lower()

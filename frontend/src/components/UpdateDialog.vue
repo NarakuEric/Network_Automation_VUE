@@ -115,19 +115,20 @@
           <el-button :disabled="installing" @click="openOfficialRelease">官方 Release 页面</el-button>
           <el-button :loading="picking" :disabled="installing" @click="pickLocal">选择本地安装包</el-button>
         </div>
-        <el-tooltip :content="installHint" placement="top">
-          <span class="uc-install-wrap">
-            <el-button
-              type="primary"
-              class="uc-primary-btn"
-              :loading="installing"
-              :disabled="!canInstall"
-              @click="apply"
-            >
-              {{ installing ? '更新中…' : (result?.hasUpdate ? '立即更新' : '已是最新版本') }}
-            </el-button>
-          </span>
-        </el-tooltip>
+        <div class="uc-install-wrap">
+          <el-button
+            v-if="result?.hasUpdate || installing"
+            type="primary"
+            :loading="installing"
+            :disabled="!canInstall"
+            @click="apply"
+          >
+            {{ installing ? '更新中…' : '立即更新' }}
+          </el-button>
+          <el-tag v-else-if="result" type="success" effect="plain" size="default">
+            已是最新版本
+          </el-tag>
+        </div>
       </div>
     </template>
   </el-dialog>
@@ -220,14 +221,6 @@ function closeDialog() {
   progress.value = null;
   visible.value = false;
 }
-
-const installHint = computed(() => {
-  if (installing.value || busy.value) return '正在处理，请稍候…';
-  if (!upd) return '仅在桌面版中可自动升级';
-  if (!result.value?.signatureVerified) return '更新清单未通过官方签名验证，为防冒名分发只允许手动下载';
-  if (!result.value?.hasUpdate) return `当前已是最新版本 v${info.value.version}，无需更新`;
-  return '下载并校验官方安装包后自动升级，升级前自动备份数据库、密钥与配置备份';
-});
 
 function openExternal(url) {
   if (!url) return;
@@ -434,13 +427,7 @@ async function pickLocal() {
   border-top: 1px solid var(--uc-border);
 }
 .uc-footer-left { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; }
-.uc-install-wrap { display: inline-block; flex: none; margin-left: auto; }
-.uc-primary-btn.is-disabled {
-  background: var(--uc-surface) !important;
-  border-color: var(--uc-border) !important;
-  color: var(--uc-muted) !important;
-  opacity: 1 !important;
-}
+.uc-install-wrap { display: inline-flex; align-items: center; flex: none; margin-left: auto; }
 @media (max-width: 680px) {
   .uc-footer { flex-direction: column; align-items: stretch; }
   .uc-install-wrap { margin-left: 0; }

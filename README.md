@@ -73,7 +73,7 @@ release/                 构建产物（只保留当前版本安装版 EXE）
 
 `npm run build:web` 自动执行 `npm run check`；`npm test` 执行契约与单元测试：
 
-- `scripts/check-ui-style.cjs`：禁止 HTML / 浏览器原生表单与对话框控件（图标关闭按钮与隐藏 CSV 上传为明确白名单）；
+- `scripts/check-ui-style.cjs`：前端 UI 全部使用 Element Plus，禁止 HTML 原生按钮/输入框/选择框/表格/标签与原生弹窗（拓扑脚本注入的详情卡按钮需带 `el-button` 类）；
 - `scripts/check-copy.cjs`：禁止已删除模块与过时文案残留；
 - `scripts/check-backend.cjs`：后端 pyflakes 静态检查；
 - `scripts/check-api-contract.cjs`：前端 56 个 API 路径与后端路由一一匹配；

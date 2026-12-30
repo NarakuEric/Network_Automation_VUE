@@ -18,9 +18,9 @@
           <div class="ab-title">关于 Network Automation</div>
           <div class="ab-sub">免费公开源码 · 禁止商用 · 原作者与官方渠道信息</div>
         </div>
-        <button class="ab-close" type="button" title="关闭" @click="visible = false">
+        <el-button text circle class="ab-close" title="关闭" @click="visible = false">
           <el-icon :size="16"><Close /></el-icon>
-        </button>
+        </el-button>
       </div>
     </template>
 
@@ -152,12 +152,7 @@ html.dark .about-dialog {
 .ab-head-text { flex: 1; min-width: 0; }
 .ab-title { font-size: 15px; font-weight: 700; }
 .ab-sub { font-size: 11px; color: var(--ab-muted); margin-top: 3px; }
-.ab-close {
-  border: 0; background: transparent; color: var(--ab-muted);
-  width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-}
-.ab-close:hover { background: var(--ab-border); color: var(--ab-text); }
+.ab-close { flex: none; color: var(--ab-muted); }
 
 .ab-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; }
 .ab-author {

@@ -29,12 +29,13 @@
 
       <div class="topo-subbar">
         <div class="topo-chips">
-          <button type="button" v-for="f in filterDefs" :key="f.key"
+          <el-button v-for="f in filterDefs" :key="f.key" size="small"
             class="topo-chip" :class="{ 'is-active': filters[f.key] }"
+            :type="filters[f.key] ? 'primary' : 'default'" plain
             @click="toggleFilter(f.key)">
             <i class="chip-dot" :style="{ background: f.color }"></i>{{ f.label }}
             <span v-if="f.countId" class="chip-count" :id="f.countId">0</span>
-          </button>
+          </el-button>
         </div>
         <div class="topo-stats" id="topoStats">
           <span><b id="statNodes">0</b> 台设备</span>
@@ -77,7 +78,9 @@
         <aside class="topo-panel" id="topoPanel" style="display:none">
           <div class="topo-panel-head">
             <h4 id="topoPanelTitle">详情</h4>
-            <button class="topo-panel-close" id="btnTopoPanelClose" type="button" aria-label="关闭" @click="topo?.closePanel()">×</button>
+            <el-button text circle class="topo-panel-close" id="btnTopoPanelClose" aria-label="关闭" @click="topo?.closePanel()">
+              <el-icon><Close /></el-icon>
+            </el-button>
           </div>
           <div class="topo-panel-body" id="topoPanelBody"></div>
         </aside>
@@ -90,7 +93,7 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { Search } from '@element-plus/icons-vue';
+import { Close, Search } from '@element-plus/icons-vue';
 import { useAppStore } from '@/store/app';
 import '@/styles/topology.css';
 import { initTopology } from '@/assets/topology-legacy.js';

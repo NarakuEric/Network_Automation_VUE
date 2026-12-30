@@ -1007,7 +1007,7 @@ export function initTopology(options = {}) {
         <div class="topo-detail-head">
           <img id="topoDetailIcon" src="" alt="">
           <div class="topo-detail-head-info"><h3 id="topoDetailTitle">—</h3><div class="sub" id="topoDetailSub">—</div></div>
-          <button class="close-btn" id="topoDetailClose">×</button>
+          <button class="el-button el-button--small is-circle close-btn" id="topoDetailClose" title="关闭">×</button>
         </div>
         <div class="topo-detail-body" id="topoDetailBody"><div style="padding:40px;text-align:center;color:#94a3b8;">正在加载…</div></div>
       </div>`;
@@ -1087,8 +1087,8 @@ export function initTopology(options = {}) {
         <div class="td-section-head">
           <span>基本信息</span>
           <div class="td-actions">
-            <button class="td-action" data-act="terminal">打开 SSH 终端</button>
-            <button class="td-action" data-act="copy-ip">复制 IP</button>
+            <button class="el-button el-button--small td-action" data-act="terminal">打开 SSH 终端</button>
+            <button class="el-button el-button--small td-action" data-act="copy-ip">复制 IP</button>
           </div>
         </div>
         <div class="td-status-line">${statusBadge(d.status)}<span>${esc(d.statusReason || '')}</span></div>
@@ -1216,9 +1216,9 @@ export function initTopology(options = {}) {
       </div>
       ${membersHtml}
       <div class="td-actions td-actions-bottom">
-        <button class="td-action primary" data-act="goto-s">查看本端设备</button>
-        <button class="td-action" data-act="goto-t">查看对端设备</button>
-        <button class="td-action" data-act="copy-ports">复制端口对</button>
+        <button class="el-button el-button--small el-button--primary td-action" data-act="goto-s">查看本端设备</button>
+        <button class="el-button el-button--small td-action" data-act="goto-t">查看对端设备</button>
+        <button class="el-button el-button--small td-action" data-act="copy-ports">复制端口对</button>
       </div>`;
 
     const goto = (n) => { nodeLayer.selectAll('.topo-node').classed('selected', d => d.id === n.id); focusNode(n); openPanel(n, topoNodes, topoLinks); };

@@ -4,6 +4,13 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.31] — 2026-12-30 全站统一 Element Plus、来源自动识别与更新中心页脚调整
+
+**变更**
+- 前端 UI 全面 Element Plus 化：终端标签/图标/快捷命令、拓扑筛选芯片与详情面板关闭、关于弹窗、批量导入 CSV 上传与扫描结果、批量添加进度（el-progress + el-table + el-tag）全部改用 Element Plus 组件；`check-ui-style` 守卫收紧为禁止一切原生按钮/表单/表格控件。
+- 取消手动选择「真实设备 / 模拟器」：新增设备、扫描添加、信息采集时自动按 EVE-NG intel 目录判断来源与类型，列表页仅展示自动识别结果。
+- 更新中心已最新版本时不再显示带边框的禁用按钮，改为与整体风格一致的 Element Plus 状态标签。
+
 ## [1.3.30] — 2026-12-30 更新中心改版、密钥迁移修复、模拟器分类与设备列表对齐旧版
 
 **修复**

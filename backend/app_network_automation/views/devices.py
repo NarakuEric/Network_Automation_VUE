@@ -88,7 +88,7 @@ def _sanitize_device_name(name):
 
 @require_http_methods(['POST'])
 def api_device_add(request):
-    from .common import _guess_device_category, device_to_dict
+    from .common import detect_device_source, device_to_dict
     try:
         body = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
@@ -101,7 +101,6 @@ def api_device_add(request):
     port_raw = body.get('port')
     port_str = str(port_raw).strip() if port_raw not in (None, '') else '22'
     device_type = (body.get('device_type') or '').strip()
-    is_simulator = body.get('is_simulator') in (True, 'true', '1', 1, 'yes')
 
     if not all([ip, username, password, port_str]):
         return JsonResponse({'ok': False, 'error': 'IP、用户名、密码、端口均为必填'}, status=400)
@@ -136,8 +135,9 @@ def api_device_add(request):
         code, msg = classify_connect_error(e)
         return JsonResponse({'ok': False, 'error': msg, 'code': code}, status=400)
 
+    detected_category, is_simulator, _ = detect_device_source(info)
     if category == 'auto' or not category:
-        category = _guess_device_category(info, is_simulator=is_simulator)
+        category = detected_category
     if category not in valid_categories:
         category = 'switch'
 
@@ -248,9 +248,6 @@ def api_device_update(request, device_id):
     device.port = port
 
     update_fields = ['device_category', 'username', 'port']
-    if 'is_simulator' in body:
-        device.is_simulator = body['is_simulator'] in (True, 'true', '1', 1, 'yes')
-        update_fields.append('is_simulator')
 
     old_ip = device.ip_address
     ip_changed = bool(new_ip and new_ip != old_ip)
@@ -337,16 +334,16 @@ def api_device_collect(request, device_id):
     device.os_version = info.get('os_version') or device.os_version
     device.netmiko_type = info.get('netmiko_type') or device.netmiko_type
 
-    # 模拟器设备按 EVE-NG intel 目录重新校准类型，真实设备保留用户手选类型
-    if device.is_simulator:
-        from .common import _guess_device_category
-        guessed = _guess_device_category({
-            'hostname': device.name, 'vendor': device.vendor,
-            'model': device.model, 'os_type': device.os_type,
-            'netmiko_type': device.netmiko_type,
-        }, is_simulator=True)
-        if guessed:
-            device.device_category = guessed
+    # 每次采集自动识别来源：命中 EVE-NG intel 目录即为模拟器并按目录校准类型
+    from .common import detect_device_source
+    guessed_category, is_sim, _ = detect_device_source({
+        'hostname': device.name, 'vendor': device.vendor,
+        'model': device.model, 'os_type': device.os_type,
+        'netmiko_type': device.netmiko_type,
+    })
+    device.is_simulator = is_sim
+    if is_sim and guessed_category:
+        device.device_category = guessed_category
 
     metrics = info.get('metrics') or {}
     if metrics:
