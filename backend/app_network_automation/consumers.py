@@ -124,9 +124,35 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                 except Exception:
                     pass
                 raise
-            except paramiko.ssh_exception.SSHException as e:
-                last_err = e
+            except (KeyError, paramiko.ssh_exception.SSHException) as e:
                 msg = str(e).lower()
+                # 现代算法协商失败时自动降级为旧设备兼容 KEX 重试一次
+                if isinstance(e, KeyError) or 'key exchange' in msg:
+                    from .utils import _legacy_ssh_algorithms
+                    try:
+                        client.close()
+                    except Exception:
+                        pass
+                    client = make_ssh_client()
+                    with _legacy_ssh_algorithms():
+                        client.connect(
+                            hostname=d.ip_address,
+                            port=d.port or 22,
+                            username=d.username,
+                            password=d.password,
+                            timeout=15,
+                            banner_timeout=20,
+                            auth_timeout=15,
+                            channel_timeout=30,
+                            look_for_keys=False,
+                            allow_agent=False,
+                            disabled_algorithms=DISABLED_ALGORITHMS_FOR_LEGACY,
+                        )
+                    self.ssh = client
+                    self.channel = client.invoke_shell(term='xterm', width=120, height=30)
+                    self.channel.settimeout(self.RECV_TIMEOUT)
+                    return
+                last_err = e
                 try:
                     client.close()
                 except Exception:

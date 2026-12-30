@@ -4,6 +4,14 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.33] — 2026-12-30 SSH 算法兼容降级处理
+
+**修复**
+- 华为 AR6700（YunShan OS）报 `KeyError 'curve25519-sha256'`：Paramiko 4.x 只注册了 `curve25519-sha256@libssh.org`，缺少 RFC 8731 标准名。现注册别名，并过滤首选算法列表只保留当前 Paramiko 实际支持的算法，避免协商时抛 KeyError。
+- 新增连接级自动降级：现代算法协商失败时自动用旧设备兼容 KEX 顺序重试一次（线程安全上下文，不污染并发连接）；netmiko 与 WebSocket 终端两条链路都支持。
+- 修正过时的「降级 Paramiko 到 2.11.0」错误提示，改为准确说明自动降级与设备侧可选算法。
+- 真机实测：AR6700（`admin@123` / SSH 22）设备信息采集与 LLDP 邻居解析（3 条邻居）全部通过。
+
 ## [1.3.31] — 2026-12-30 全站统一 Element Plus、来源自动识别与更新中心页脚调整
 
 **变更**

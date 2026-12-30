@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import platform
 import re
@@ -28,14 +29,25 @@ _key_info = getattr(paramiko.Transport, '_key_info', {})
 if 'ssh-rsa' not in _key_info:
     _key_info['ssh-rsa'] = RSAKey
 
-paramiko.Transport._preferred_keys = (
+# Paramiko 4.x 只注册了 curve25519-sha256@libssh.org，缺少 RFC 8731 标准名
+# curve25519-sha256（华为 VRP / EVE-NG 设备常只提供标准名），建立别名避免 KeyError
+_kex_info = getattr(paramiko.Transport, '_kex_info', {})
+if 'curve25519-sha256' not in _kex_info and 'curve25519-sha256@libssh.org' in _kex_info:
+    _kex_info['curve25519-sha256'] = _kex_info['curve25519-sha256@libssh.org']
+
+# 只保留当前 Paramiko 实际支持的算法，防止首选列表 advertise 不存在的算法导致协商 KeyError
+def _supported(preferred, registry):
+    return tuple(name for name in preferred if name in registry)
+
+
+paramiko.Transport._preferred_keys = _supported((
     'ssh-ed25519',
     'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521',
     'rsa-sha2-512', 'rsa-sha2-256',
     'ssh-rsa',
-)
+), _key_info)
 
-paramiko.Transport._preferred_kex = (
+paramiko.Transport._preferred_kex = _supported((
     'curve25519-sha256', 'curve25519-sha256@libssh.org',
     'ecdh-sha2-nistp256', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp521',
     'diffie-hellman-group16-sha512', 'diffie-hellman-group14-sha256',
@@ -43,15 +55,41 @@ paramiko.Transport._preferred_kex = (
     'diffie-hellman-group14-sha1',
     'diffie-hellman-group-exchange-sha1',
     'diffie-hellman-group1-sha1',
-)
+), _kex_info)
 
-paramiko.Transport._preferred_ciphers = (
+_cipher_info = getattr(paramiko.Transport, '_cipher_info', {})
+paramiko.Transport._preferred_ciphers = _supported((
     'aes256-ctr', 'aes192-ctr', 'aes128-ctr',
     'aes256-cbc', 'aes192-cbc', 'aes128-cbc', '3des-cbc',
-)
-paramiko.Transport._preferred_macs = (
+), _cipher_info)
+
+_mac_info = getattr(paramiko.Transport, '_mac_info', {})
+paramiko.Transport._preferred_macs = _supported((
     'hmac-sha2-512', 'hmac-sha2-256', 'hmac-sha1', 'hmac-md5',
-)
+), _mac_info)
+
+# 老旧设备降级顺序：优先 DH group14 SHA1 / group-exchange SHA256，再回退现代算法
+_SSH_ALGO_LOCK = threading.RLock()
+_LEGACY_PREFERRED_KEX = (
+    'diffie-hellman-group14-sha1',
+    'diffie-hellman-group-exchange-sha256',
+    'diffie-hellman-group14-sha256',
+) + tuple(k for k in paramiko.Transport._preferred_kex if k not in (
+    'diffie-hellman-group14-sha1', 'diffie-hellman-group-exchange-sha256',
+    'diffie-hellman-group14-sha256',
+))
+
+
+@contextlib.contextmanager
+def _legacy_ssh_algorithms():
+    """仅在单次连接内切换到兼容旧设备的 KEX 顺序，避免全局污染并发连接。"""
+    with _SSH_ALGO_LOCK:
+        old = paramiko.Transport._preferred_kex
+        paramiko.Transport._preferred_kex = _LEGACY_PREFERRED_KEX
+        try:
+            yield
+        finally:
+            paramiko.Transport._preferred_kex = old
 
 
 def _patched_rsa_verify_ssh_sig(self, data, msg):
@@ -198,10 +236,27 @@ DISABLED_ALGORITHMS_FOR_LEGACY = {
 SSH_SEMAPHORE = threading.BoundedSemaphore(5)
 
 
+def _is_kex_error(exc):
+    s = f'{type(exc).__name__}: {exc}'.lower()
+    return isinstance(exc, KeyError) or any(
+        kw in s for kw in ('no matching key exchange', 'kex', 'no matching cipher', 'no matching mac')
+    )
+
+
 def _safe_ssh_connect(**kwargs):
+    """现代算法优先，遇到老设备 KEX 不兼容时自动降级重试一次。"""
     from netmiko import ConnectHandler
     with SSH_SEMAPHORE:
-        return ConnectHandler(**kwargs)
+        try:
+            return ConnectHandler(**kwargs)
+        except Exception as first_exc:
+            if not _is_kex_error(first_exc):
+                raise
+            logger.info('[ssh] 现代算法协商失败，尝试兼容旧设备算法：%s', first_exc)
+            with _legacy_ssh_algorithms():
+                legacy_kwargs = dict(kwargs)
+                legacy_kwargs.setdefault('disabled_algorithms', DISABLED_ALGORITHMS_FOR_LEGACY)
+                return ConnectHandler(**legacy_kwargs)
 
 
 def classify_connect_error(exc):
@@ -216,11 +271,9 @@ def classify_connect_error(exc):
     if isinstance(exc, KeyError) or ('diffie-hellman' in s and 'Unknown exception' in s):
         algo = str(exc).strip("'\"")
         return 'kex', (
-            f'SSH 算法不兼容：客户端 Paramiko 不支持设备提供的 KEX 算法 `{algo}`。\n'
-            f'解决方法：\n'
-            f'  1) 升级设备侧 SSH 配置，启用更现代的算法'
-            f'（如 diffie-hellman-group14-sha256）；\n'
-            f'  2) 或降级 Paramiko 到 2.11.0（兼容老算法）。'
+            f'SSH 算法仍不兼容（已自动尝试旧设备降级）：`{algo}`。\n'
+            f'可在设备侧 SSH 配置中启用 diffie-hellman-group14-sha256 或 '
+            f'curve25519-sha256@libssh.org 后重试。'
         )
 
     if 'Incompatible' in s or 'no matching' in s.lower() or 'not supported' in s.lower():
