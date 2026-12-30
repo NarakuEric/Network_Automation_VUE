@@ -1,17 +1,17 @@
 {
-  "version": "1.3.33",
-  "buildId": "1.3.33+20261230-1850",
-  "builtAt": "2026-12-30 18:50:33 +08:00",
-  "notes": "**修复**\n- 华为 AR6700（YunShan OS）报 `KeyError 'curve25519-sha256'`：Paramiko 4.x 只注册了 `curve25519-sha256@libssh.org`，缺少 RFC 8731 标准名。现注册别名，并过滤首选算法列表只保留当前 Paramiko 实际支持的算法，避免协商时抛 KeyError。\n- 新增连接级自动降级：现代算法协商失败时自动用旧设备兼容 KEX 顺序重试一次（线程安全上下文，不污染并发连接）；netmiko 与 WebSocket 终端两条链路都支持。\n- 修正过时的「降级 Paramiko 到 2.11.0」错误提示，改为准确说明自动降级与设备侧可选算法。\n- 真机实测：AR6700（`admin@123` / SSH 22）设备信息采集与 LLDP 邻居解析（3 条邻居）全部通过。",
+  "version": "1.3.34",
+  "buildId": "1.3.34+20261230-1937",
+  "builtAt": "2026-12-30 19:37:15 +08:00",
+  "notes": "**修复**\n- Juniper 接口状态全被误判为「管理关闭」：`show interfaces statistics` 的 `Physical interface: ge-0/0/1, Enabled, Physical link is Up` 中管理状态捕获组把逗号一起吞掉（`Enabled,`），导致所有端口落成 `admin_down`。现用 `[^,\\s]+` 精确解析，真机实测 `ge-0/0/1`、`ge-0/0/2` 恢复为 `Up`。\n- Juniper LLDP 对端端口显示为 `528` / `529` 等数字：Juniper 默认用 SNMP ifIndex 作为 LLDP Port ID。现从 `show interfaces statistics` 解析 ifIndex→接口名映射并缓存，采集端口与构建拓扑时统一把数字还原成 `ge-0/0/1` 等真实接口名。\n- 对端设备名统一规范化：Cisco/Juniper 广播的 FQDN（如 `Cisco_Vios_R1.cisco.com`）命中台账后统一显示台账设备名，避免同一设备出现多种写法；管理关闭状态在端口表改用警告色标签。\n- SSH 采集遇到瞬时连接重置（`WinError 10054` / banner reset）自动重试，提升批量采集稳定性。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.33.exe",
-      "size": 138153541,
-      "sha256": "a21256d448a85f0748755ff5136b6bc5f8625a5e22f30d777ccfca351defffb9",
-      "sha512": "8aae8e31130870ba33fe171adc60ba2cdf9743c4d704dfcd78059c296d0ce87a06381b4e79f5681a6c876a4ff24fc3dc2e1fa15cd7ad0d29a59dca70550971e9"
+      "fileName": "Network Automation Setup 1.3.34.exe",
+      "size": 138155670,
+      "sha256": "6f2db42749a6a53acf6dc3add5b6b617c8da1ac4f18309018503ee0d984434a0",
+      "sha512": "fc3945f3949a76fc5c23e42af03b8b2af123e8adb365d9ada19b5de58fa4094973ac9d89b5aa40c73f409b7be66db058c615bdcbb295406195c8ea67d786b038"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "zmMcylX8gFBF4wpF9Lt4qZByhIuvgFRxvnM32p1V1tzotHs6Qa6rw1lniEgomULsFBgqV52qLvYLVcaAhtipBw=="
+  "signature": "GLCyOqoC6lYozIFtdBW7KjjxW4DRXUT6Zn1m2369cec+GvWrjSQrgAI7ah7LTByEuh5MhRIqjp0O0/B40hBRDg=="
 }
