@@ -1,17 +1,17 @@
 {
-  "version": "1.3.34",
-  "buildId": "1.3.34+20261230-1937",
-  "builtAt": "2026-12-30 19:37:15 +08:00",
-  "notes": "**修复**\n- Juniper 接口状态全被误判为「管理关闭」：`show interfaces statistics` 的 `Physical interface: ge-0/0/1, Enabled, Physical link is Up` 中管理状态捕获组把逗号一起吞掉（`Enabled,`），导致所有端口落成 `admin_down`。现用 `[^,\\s]+` 精确解析，真机实测 `ge-0/0/1`、`ge-0/0/2` 恢复为 `Up`。\n- Juniper LLDP 对端端口显示为 `528` / `529` 等数字：Juniper 默认用 SNMP ifIndex 作为 LLDP Port ID。现从 `show interfaces statistics` 解析 ifIndex→接口名映射并缓存，采集端口与构建拓扑时统一把数字还原成 `ge-0/0/1` 等真实接口名。\n- 对端设备名统一规范化：Cisco/Juniper 广播的 FQDN（如 `Cisco_Vios_R1.cisco.com`）命中台账后统一显示台账设备名，避免同一设备出现多种写法；管理关闭状态在端口表改用警告色标签。\n- SSH 采集遇到瞬时连接重置（`WinError 10054` / banner reset）自动重试，提升批量采集稳定性。",
+  "version": "1.3.35",
+  "buildId": "1.3.35+20261230-2023",
+  "builtAt": "2026-12-30 20:23:22 +08:00",
+  "notes": "**新增**\n- 拓扑画布链路标签默认显示两端真实接口名（如 `ge-0/0/2 ↔ Gi0/3`），带圆角背景胶囊与防遮挡排版：自动避开节点圆、节点名称/IP 及其他链路标签，拖拽节点时实时重排；工具栏可切换「显示接口 / 利用率 / 隐藏接口」。\n\n**修复**\n- 在 LLDP 采集源头 `_normalize_lldp_items()` 统一把数字 ifIndex 映射为对端真实接口名，覆盖拓扑、端口台账、设备详情、右键复制等所有消费方，彻底消除 `528`/`529` 与 `—` 占位；真机 4 台设备 5 条链路已验证两端均为实际接口名。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.34.exe",
-      "size": 138155670,
-      "sha256": "6f2db42749a6a53acf6dc3add5b6b617c8da1ac4f18309018503ee0d984434a0",
-      "sha512": "fc3945f3949a76fc5c23e42af03b8b2af123e8adb365d9ada19b5de58fa4094973ac9d89b5aa40c73f409b7be66db058c615bdcbb295406195c8ea67d786b038"
+      "fileName": "Network Automation Setup 1.3.35.exe",
+      "size": 138157566,
+      "sha256": "af14f95f5a1e7a39cd90ad393fc9182686f3152d749efb9bca15fa6ab3ea46fd",
+      "sha512": "5def5dabd9942d370830f3a48ee16c5423cc69b21b10ed26c6c6ac8c9787a8bde0da5e58f75b00e842b048795c2f548f3141f67cdb3d6122d3b545e238fdeafb"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "GLCyOqoC6lYozIFtdBW7KjjxW4DRXUT6Zn1m2369cec+GvWrjSQrgAI7ah7LTByEuh5MhRIqjp0O0/B40hBRDg=="
+  "signature": "hLSLbc1po2diG9w64O/01arcltrSBdzmzh0t2/OZmmHuZx3eS/E4upxEme/suVs3DLBGB5SpH2WwO5cI9NmGCA=="
 }
