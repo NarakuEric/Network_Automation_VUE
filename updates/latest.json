@@ -1,17 +1,17 @@
 {
-  "version": "1.3.32",
-  "buildId": "1.3.32+20261230-0812",
-  "builtAt": "2026-12-30 08:12:55 +08:00",
-  "notes": "**变更**\n- 前端 UI 全面 Element Plus 化：终端标签/图标/快捷命令、拓扑筛选芯片与详情面板关闭、关于弹窗、批量导入 CSV 上传与扫描结果、批量添加进度（el-progress + el-table + el-tag）全部改用 Element Plus 组件；`check-ui-style` 守卫收紧为禁止一切原生按钮/表单/表格控件。\n- 取消手动选择「真实设备 / 模拟器」：新增设备、扫描添加、信息采集时自动按 EVE-NG intel 目录判断来源与类型，列表页仅展示自动识别结果。\n- 更新中心已最新版本时不再显示带边框的禁用按钮，改为与整体风格一致的 Element Plus 状态标签。\n\n**实测修复（EVE-NG 真机联调）**\n- 终端连接报 `HostKeys.add() missing 1 required positional argument: 'key'`：Paramiko 4.x 要求 `(hostname, keytype, key)`，已修正并加回归测试。\n- 终端输出行首 `undefined`：ANSI 色表漏了 `cyan`，补齐后高亮不再拼接 undefined。\n- 拓扑「采集异常：Failed to fetch」：拓扑脚本原生 fetch 未带本机 token，改为统一 `apiFetch` 附带 `X-NAOP-T",
+  "version": "1.3.33",
+  "buildId": "1.3.33+20261230-1850",
+  "builtAt": "2026-12-30 18:50:33 +08:00",
+  "notes": "**修复**\n- 华为 AR6700（YunShan OS）报 `KeyError 'curve25519-sha256'`：Paramiko 4.x 只注册了 `curve25519-sha256@libssh.org`，缺少 RFC 8731 标准名。现注册别名，并过滤首选算法列表只保留当前 Paramiko 实际支持的算法，避免协商时抛 KeyError。\n- 新增连接级自动降级：现代算法协商失败时自动用旧设备兼容 KEX 顺序重试一次（线程安全上下文，不污染并发连接）；netmiko 与 WebSocket 终端两条链路都支持。\n- 修正过时的「降级 Paramiko 到 2.11.0」错误提示，改为准确说明自动降级与设备侧可选算法。\n- 真机实测：AR6700（`admin@123` / SSH 22）设备信息采集与 LLDP 邻居解析（3 条邻居）全部通过。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.32.exe",
-      "size": 138151420,
-      "sha256": "5bfeaf415e4a6730d11391e7567245f063bb2938725b75989760d49e9b46980b",
-      "sha512": "e318e2f97ec2d10bffa517f399b41448c33e21a810dd49c6a5afac1c67341251c61d707224d98c9532a28e66775b1b0bf0b215ca1ebc7a70b1dc4f9bb8aae42b"
+      "fileName": "Network Automation Setup 1.3.33.exe",
+      "size": 138153541,
+      "sha256": "a21256d448a85f0748755ff5136b6bc5f8625a5e22f30d777ccfca351defffb9",
+      "sha512": "8aae8e31130870ba33fe171adc60ba2cdf9743c4d704dfcd78059c296d0ce87a06381b4e79f5681a6c876a4ff24fc3dc2e1fa15cd7ad0d29a59dca70550971e9"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "sSFrW7h4s7eqZGS7RiykgLAYO6EWlim0x3JgLVubOpzY+PvOWLM9nmzavAytynhMcq9grlat4jZ6Mwku4X1oDg=="
+  "signature": "zmMcylX8gFBF4wpF9Lt4qZByhIuvgFRxvnM32p1V1tzotHs6Qa6rw1lniEgomULsFBgqV52qLvYLVcaAhtipBw=="
 }
