@@ -85,4 +85,9 @@ urlpatterns = [
     path('api/dashboard/monitor_summary/', views.api_dashboard_monitor_summary, name='api_dashboard_monitor_summary'),
     path('api/report/inspection/', views.api_report_inspection, name='api_report_inspection'),
 
+    path('api/logs/', views.api_logs_list, name='api_logs_list'),
+    path('api/logs/clear/', views.api_logs_clear, name='api_logs_clear'),
+    path('api/logs/export/', views.api_logs_export, name='api_logs_export'),
+    path('api/logs/frontend/', views.api_logs_frontend, name='api_logs_frontend'),
+
 ]

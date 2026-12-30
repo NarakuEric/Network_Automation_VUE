@@ -143,8 +143,8 @@ LOGGING = {
         'file': {
             'class': 'logging.handlers.RotatingFileHandler',
             'filename': str(Path(NAOP_DATA_DIR) / 'naop.log'),
-            'maxBytes': 2 * 1024 * 1024,
-            'backupCount': 3,
+            'maxBytes': 5 * 1024 * 1024,
+            'backupCount': 5,
             'encoding': 'utf-8',
             'formatter': 'naop',
         },

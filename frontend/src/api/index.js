@@ -11,6 +11,12 @@ export const http = axios.create({
   headers: API_TOKEN ? { 'X-NAOP-Token': API_TOKEN } : {},
 });
 
+export function reportFrontend(level, message, url = '') {
+  try {
+    http.post('/api/logs/frontend/', { level, message, url }, { silent: true }).catch(() => {});
+  } catch { /* 忽略上报失败 */ }
+}
+
 http.interceptors.response.use(
   (resp) => {
     const data = resp.data;
@@ -21,6 +27,8 @@ http.interceptors.response.use(
   },
   (err) => {
     const msg = err?.response?.data?.error || err?.message || '网络请求失败';
+    const url = String(err?.config?.url || '').slice(0, 120);
+    if (!err?.config?.url?.includes('/api/logs/frontend/')) reportFrontend('ERROR', msg, url);
     if (!err?.config?.silent) ElMessage.error(msg);
     return Promise.reject(err);
   },

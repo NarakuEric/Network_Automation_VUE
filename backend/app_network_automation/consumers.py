@@ -44,6 +44,11 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
         except Exception:
             reachable = False
         if not reachable:
+            from .audit import log_operation
+            await database_sync_to_async(log_operation)(
+                'terminal', 'terminal_connect', result='failure', device=device,
+                detail='设备离线或 SSH 端口不可达', level='WARNING',
+            )
             await self.send(
                 text_data=f'\r\n[连接失败] 设备 {device.name}（{device.ip_address}:{device.port or 22}）当前离线或 SSH 端口不可达，'
                           '请确认设备已开机且网络连通后再打开终端。\r\n'
@@ -54,6 +59,11 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
         try:
             await self.loop.run_in_executor(None, self._connect_ssh)
         except paramiko.AuthenticationException:
+            from .audit import log_operation
+            await database_sync_to_async(log_operation)(
+                'terminal', 'terminal_connect', result='failure', device=device,
+                detail='SSH 认证失败', level='WARNING',
+            )
             await self.send(
                 text_data=(
                     '\r\n[认证失败] 用户名或密码错误。\r\n'
@@ -64,12 +74,21 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             await self.close(code=4002)
             return
         except Exception as e:
+            from .audit import log_operation
+            await database_sync_to_async(log_operation)(
+                'terminal', 'terminal_connect', result='failure', device=device,
+                detail=str(e)[:120], level='WARNING',
+            )
             await self.send(
                 text_data=f'\r\n[连接失败] {self._humanize_err(e)}\r\n'
             )
             await self.close(code=4001)
             return
 
+        from .audit import log_operation
+        await database_sync_to_async(log_operation)(
+            'terminal', 'terminal_connect', device=device, detail='SSH 终端已连接',
+        )
         self.read_thread = threading.Thread(
             target=self._read_loop, daemon=True,
         )

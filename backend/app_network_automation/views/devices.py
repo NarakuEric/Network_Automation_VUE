@@ -133,6 +133,9 @@ def api_device_add(request):
         )
     except Exception as e:
         code, msg = classify_connect_error(e)
+        from ..audit import log_operation
+        log_operation('device', 'device_add', result='failure', device_ip=ip,
+                      detail=msg, level='WARNING')
         return JsonResponse({'ok': False, 'error': msg, 'code': code}, status=400)
 
     detected_category, is_simulator, _ = detect_device_source(info)
@@ -176,6 +179,9 @@ def api_device_add(request):
             status=400,
         )
     invalidate_topology_cache()
+    from ..audit import log_operation
+    log_operation('device', 'device_add', device=device,
+                  detail=f'识别类型 {category} / {info.get("vendor") or "未知厂商"}')
 
     return JsonResponse({'ok': True, 'device': device_to_dict(device)})
 
@@ -275,6 +281,10 @@ def api_device_update(request, device_id):
     if ip_changed:
         _close_device_sessions(device.id)
         invalidate_topology_cache()
+    from ..audit import log_operation
+    log_operation('device', 'device_update', device=device,
+                  detail=f'类型 {category}' + (f'，IP {old_ip} → {new_ip}' if ip_changed else '')
+                  + ('，更新密码' if password else ''))
 
     return JsonResponse({'ok': True, 'device': device_to_dict(device)})
 
@@ -300,6 +310,10 @@ def api_device_delete(request):
     for did in device_ids:
         _close_device_sessions(did)
     invalidate_topology_cache()
+    from ..audit import log_operation
+    log_operation('device', 'device_delete',
+                  device_name=', '.join(d.name for d in devices[:5]),
+                  detail=f'删除 {deleted} 台设备')
     return JsonResponse({'ok': True, 'deleted': deleted})
 
 
@@ -323,6 +337,9 @@ def api_device_collect(request, device_id):
         )
     except Exception as e:
         code, msg = classify_connect_error(e)
+        from ..audit import log_operation
+        log_operation('collect', 'device_collect', result='failure', device=device,
+                      detail=msg, level='WARNING')
         return JsonResponse({'ok': False, 'error': msg, 'code': code}, status=400)
 
     if info.get('hostname'):
@@ -356,6 +373,9 @@ def api_device_collect(request, device_id):
         device.monitor_updated = timezone.now()
 
     device.save()
+    from ..audit import log_operation
+    log_operation('collect', 'device_collect', device=device,
+                  detail=f'采集成功 {info.get("vendor") or "未知"} {info.get("model") or ""}'.strip())
     return JsonResponse({'ok': True, 'device': device_to_dict(device)})
 
 

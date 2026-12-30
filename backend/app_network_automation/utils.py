@@ -872,7 +872,7 @@ def _metrics_huawei(conn, m):
 
     if cpu_val is None:
         logger.info('[cpu] ⚠ 未解析出 CPU，display cpu-usage 前 400 字符:')
-        logger.info(out[:400])
+        logger.debug(out[:400])
 
     m['cpu'] = cpu_val
 
@@ -912,8 +912,8 @@ def _metrics_huawei(conn, m):
 
     if mem_val is None:
         logger.info('[mem] 未解析出 MEM，display memory-usage 前 300 字符:')
-        logger.info(out[:300])
-        logger.info('[mem] 原始输出结束')
+        logger.debug(out[:300])
+        logger.debug('[mem] 原始输出结束')
 
     m['mem'] = mem_val
 
@@ -1976,20 +1976,20 @@ def collect_lldp_neighbors(device):
         if dtype.startswith('huawei'):
             out = conn.send_command('display lldp neighbor brief',
                                     read_timeout=30)
-            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.debug(f'[LLDP] {device.name} 原始输出:\n{out}')
             items = _parse_huawei_lldp(out)
         elif dtype.startswith('cisco'):
             out = conn.send_command('show lldp neighbors', read_timeout=30)
-            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.debug(f'[LLDP] {device.name} 原始输出:\n{out}')
             items = _parse_cisco_lldp(out)
         elif dtype.startswith('juniper'):
             out = conn.send_command('show lldp neighbors', read_timeout=30)
-            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.debug(f'[LLDP] {device.name} 原始输出:\n{out}')
             items = _parse_juniper_lldp(out)
         elif dtype.startswith(('hp', 'h3c')):
             out = conn.send_command('display lldp neighbor-information list',
                                     read_timeout=30)
-            logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
+            logger.debug(f'[LLDP] {device.name} 原始输出:\n{out}')
             items = _parse_h3c_lldp(out)
         else:
             items = []
@@ -2131,7 +2131,7 @@ def _parse_huawei_lag(conn):
         for g, m in result.items():
             logger.info(f'[LAG-HUAWEI] 成功解析 {g}: {m}')
     else:
-        logger.info('[LAG-HUAWEI] 未解析到任何有效聚合组！请查看上方原始输出。')
+        logger.debug('[LAG-HUAWEI] 未解析到任何有效聚合组')
 
     return result
 

@@ -56,7 +56,7 @@ release/                 构建产物（只保留当前版本安装版 EXE）
 | 设备管理 | 设备列表、设备监控、批量配置下发 |
 | 备份中心 | 设备备份、信息备份、备份历史（含差异对比） |
 | 数据管理 | 信息数据管理（命令模板 / OID 字典库 / 采集事件）、IP 地址管理、端口管理 |
-| 诊断工具 | SNMP 测试、网络连通性测试（Ping / TCP / Traceroute / SSH / Telnet） |
+| 诊断工具 | SNMP 测试、网络连通性测试（Ping / TCP / Traceroute / SSH / Telnet）、日志中心（操作审计 / 运行日志） |
 
 详细操作见 [USER-GUIDE.md](USER-GUIDE.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 

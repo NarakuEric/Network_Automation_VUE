@@ -677,3 +677,61 @@ class DeviceMetricsHistory(models.Model):
 
     def __str__(self):
         return f'{self.device.name} - {_fmt_dt(self.created_at)}'
+
+
+class OperationLog(models.Model):
+    """操作审计日志：只记录摘要与脱敏信息，不保存命令全文与设备原始回显。"""
+
+    CATEGORIES = [
+        ('device', '设备管理'),
+        ('collect', '数据采集'),
+        ('backup', '备份'),
+        ('config', '配置下发'),
+        ('terminal', '终端'),
+        ('topology', '拓扑'),
+        ('system', '系统'),
+        ('security', '安全'),
+        ('frontend', '前端异常'),
+    ]
+    LEVELS = [('INFO', '信息'), ('WARNING', '警告'), ('ERROR', '错误')]
+    RESULTS = [('success', '成功'), ('failure', '失败'), ('denied', '拒绝')]
+
+    created_at = models.DateTimeField('时间', auto_now_add=True, db_index=True)
+    category = models.CharField('类别', max_length=24, choices=CATEGORIES, default='system', db_index=True)
+    action = models.CharField('操作', max_length=64)
+    level = models.CharField('级别', max_length=16, choices=LEVELS, default='INFO', db_index=True)
+    result = models.CharField('结果', max_length=16, choices=RESULTS, default='success', db_index=True)
+    device = models.ForeignKey(
+        Device, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='operation_logs', verbose_name='关联设备',
+    )
+    device_name = models.CharField('设备名快照', max_length=100, blank=True)
+    device_ip = models.CharField('设备IP快照', max_length=64, blank=True)
+    duration_ms = models.IntegerField('耗时(ms)', null=True, blank=True)
+    detail = models.TextField('摘要', blank=True)
+
+    class Meta:
+        db_table = 'ops_operation_log'
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['created_at']),
+            models.Index(fields=['category', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f'{_fmt_dt(self.created_at)} [{self.level}] {self.category}/{self.action}'
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'time': _fmt_dt(self.created_at),
+            'category': self.category,
+            'categoryLabel': self.get_category_display(),
+            'action': self.action,
+            'level': self.level,
+            'result': self.result,
+            'deviceName': self.device_name,
+            'deviceIp': self.device_ip,
+            'durationMs': self.duration_ms,
+            'detail': self.detail,
+        }

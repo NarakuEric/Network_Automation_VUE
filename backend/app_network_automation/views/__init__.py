@@ -31,6 +31,7 @@ from .ipam import (
     api_ip_import, api_ip_scan, api_ip_logs,
 )
 from .oids import api_oid_list, api_oid_add, api_oid_update, api_oid_delete
+from .logs import api_logs_list, api_logs_clear, api_logs_export, api_logs_frontend
 
 __all__ = [
     'index',
@@ -53,5 +54,6 @@ __all__ = [
     'api_ip_list', 'api_ip_add', 'api_ip_update', 'api_ip_delete', 'api_ip_batch_add',
     'api_ip_import', 'api_ip_scan', 'api_ip_logs',
     'api_oid_list', 'api_oid_add', 'api_oid_update', 'api_oid_delete',
+    'api_logs_list', 'api_logs_clear', 'api_logs_export', 'api_logs_frontend',
     '_probe_device_alive', '_refresh_device_metrics',
 ]

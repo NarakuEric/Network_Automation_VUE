@@ -98,6 +98,9 @@ def api_backup_run(request):
         filename, content = backup_device_config(device)
     except Exception as e:
         code, msg = classify_connect_error(e)
+        from ..audit import log_operation
+        log_operation('backup', 'backup_run', result='failure', device=device,
+                      detail=msg, level='WARNING')
         return JsonResponse({'ok': False, 'error': msg, 'code': code}, status=400)
 
     rec = _save_backup_to_disk(
@@ -108,11 +111,15 @@ def api_backup_run(request):
         note='手动备份',
     )
     if rec is None:
+        from ..audit import log_operation
+        log_operation('backup', 'backup_run', result='failure', device=device,
+                      detail='备份写入磁盘失败', level='ERROR')
         return JsonResponse(
             {'ok': False, 'error': '备份写入磁盘失败，请检查磁盘空间/权限'},
             status=500,
         )
-
+    from ..audit import log_operation
+    log_operation('backup', 'backup_run', device=device, detail=f'备份 {filename}')
     return JsonResponse({
         'ok': True,
         'filename': filename,
@@ -220,6 +227,8 @@ def api_backup_delete(request):
 
     with transaction.atomic():
         BackupRecord.objects.filter(id__in=ids).delete()
+    from ..audit import log_operation
+    log_operation('backup', 'backup_delete', detail=f'删除 {count} 条备份记录')
     return JsonResponse({'ok': True, 'deleted': count})
 
 

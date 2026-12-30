@@ -40,7 +40,13 @@ def api_config_connect(request):
         session_id, elapsed, device_type, cli = open_config_session(device)
     except Exception as e:
         code, msg = classify_connect_error(e)
+        from ..audit import log_operation
+        log_operation('config', 'config_connect', result='failure', device=device,
+                      detail=msg, level='WARNING')
         return JsonResponse({'ok': False, 'error': msg, 'code': code}, status=400)
+    from ..audit import log_operation
+    log_operation('config', 'config_connect', device=device,
+                  detail=f'建立配置会话 {device_type}', duration_ms=int(elapsed * 1000))
 
     return JsonResponse({
         'ok': True,
@@ -72,7 +78,15 @@ def api_config_exec(request):
     if not session_id or not command:
         return JsonResponse({'ok': False, 'error': '缺少参数'}, status=400)
 
+    from ..audit import log_operation, command_summary
+    from ..utils import _CONFIG_SESSIONS
+    sess = _CONFIG_SESSIONS.get(session_id) or {}
+    dev = Device.objects.filter(id=sess.get('device_id')).first()
+    summary = command_summary(command)
+
     if is_dangerous_command(command) and not confirm:
+        log_operation('config', 'config_exec', result='denied', device=dev,
+                      detail=f'危险命令需二次确认：{summary}', level='WARNING')
         return JsonResponse({
             'ok': False,
             'code': 'danger_confirm_required',
@@ -82,6 +96,8 @@ def api_config_exec(request):
     try:
         output = exec_config_command(session_id, command, confirm_danger=confirm) or ''
     except Exception as e:
+        log_operation('config', 'config_exec', result='failure', device=dev,
+                      detail=f'{summary}：{str(e)[:120]}', level='WARNING')
         return JsonResponse({'ok': False, 'error': str(e)}, status=400)
 
     err = None
@@ -92,6 +108,9 @@ def api_config_exec(request):
             err = '设备拒绝了该命令'
             break
 
+    log_operation('config', 'config_exec', result='failure' if err else 'success',
+                  device=dev, detail=summary + (f'：{err}' if err else ''),
+                  level='WARNING' if err else 'INFO')
     return JsonResponse({'ok': True, 'output': output, 'error': err})
 
 
@@ -112,11 +131,16 @@ def api_config_save(request):
     if not session_id:
         return JsonResponse({'ok': False, 'error': '缺少 session_id'}, status=400)
 
+    from ..audit import log_operation
+    from ..utils import _CONFIG_SESSIONS
+    dev = Device.objects.filter(id=(_CONFIG_SESSIONS.get(session_id) or {}).get('device_id')).first()
     try:
         output = save_config_on_session(session_id)
     except Exception as e:
+        log_operation('config', 'config_save', result='failure', device=dev,
+                      detail=str(e)[:120], level='WARNING')
         return JsonResponse({'ok': False, 'error': str(e)}, status=400)
-
+    log_operation('config', 'config_save', device=dev, detail='保存设备配置')
     return JsonResponse({'ok': True, 'output': output})
 
 

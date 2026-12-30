@@ -15,6 +15,7 @@ const routes = [
   { path: '/ports', name: 'ports', component: () => import('@/views/Ports.vue'), meta: { title: '端口管理', icon: 'Grid', group: 'resource' } },
   { path: '/snmp', name: 'snmp', component: () => import('@/views/Snmp.vue'), meta: { title: 'SNMP测试', icon: 'Cpu', group: 'tool' } },
   { path: '/network_conn', name: 'network_conn', component: () => import('@/views/NetworkConn.vue'), meta: { title: '网络连通性测试', icon: 'Link', group: 'tool' } },
+  { path: '/logs', name: 'logs', component: () => import('@/views/Logs.vue'), meta: { title: '日志中心', icon: 'Document', group: 'tool' } },
 ];
 
 export default createRouter({

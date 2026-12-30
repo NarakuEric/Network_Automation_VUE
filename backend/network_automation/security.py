@@ -62,8 +62,22 @@ def verify_asgi_scope(scope):
 class NaopSecurityMiddleware:
     """统一拦截本机 API 请求，阻止 DNS rebinding / 跨站与未授权调用。"""
 
+    _last_deny_log = 0.0
+
     def __init__(self, get_response):
         self.get_response = get_response
+
+    def _audit_deny(self, action, detail):
+        import time
+        now = time.time()
+        if now - NaopSecurityMiddleware._last_deny_log < 5:
+            return
+        NaopSecurityMiddleware._last_deny_log = now
+        try:
+            from app_network_automation.audit import log_operation
+            log_operation('security', action, result='denied', detail=detail, level='WARNING')
+        except Exception:
+            pass
 
     def __call__(self, request):
         path = request.path
@@ -71,8 +85,10 @@ class NaopSecurityMiddleware:
         host = (request.headers.get('Host') or '').split(':')[0].lower()
 
         if host and host not in ALLOWED_HOSTS:
+            self._audit_deny('invalid_host', f'拒绝非法 Host: {host[:60]}')
             return JsonResponse({'ok': False, 'error': '禁止访问的主机'}, status=403)
         if not valid_origin(origin):
+            self._audit_deny('invalid_origin', f'拒绝非法 Origin: {origin[:60]}')
             return JsonResponse({'ok': False, 'error': '禁止的访问来源'}, status=403)
 
         # 预检请求不携带自定义 token，仅校验来源；实际请求仍强制 token
@@ -81,6 +97,7 @@ class NaopSecurityMiddleware:
                 request.GET.get('token') if path == STREAM_PATH else ''
             )
             if not valid_token(supplied):
+                self._audit_deny('invalid_token', f'拒绝未授权访问 {path[:80]}')
                 return JsonResponse({'ok': False, 'error': '未授权访问'}, status=401)
 
         if request.method == 'OPTIONS':

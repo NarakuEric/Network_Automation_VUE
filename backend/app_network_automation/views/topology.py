@@ -78,6 +78,8 @@ def api_lldp_topology(request):
     force = request.GET.get('force') == '1'
 
     if force:
+        from ..audit import log_operation
+        log_operation('topology', 'topology_fetch', detail='触发拓扑采集')
         _cleanup_old_topo_tasks()
 
         with _TOPO_TASKS_LOCK:
