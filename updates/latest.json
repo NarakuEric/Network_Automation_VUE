@@ -1,17 +1,17 @@
 {
-  "version": "1.3.36",
-  "buildId": "1.3.36+20261230-2044",
-  "builtAt": "2026-12-30 20:44:56 +08:00",
-  "notes": "**变更**\n- 拓扑链路标签改为 EVE-NG 风格：每条链路在**两端节点旁**各显示本端真实接口名（如 Juniper 侧 `ge-0/0/2`、Cisco 侧 `Gi0/3`），自动避让节点圆、节点名称/IP、聚合标记与其他标签；工具栏可切换「两端接口名 / 利用率 / 隐藏接口」。\n- 聚合口（LAG）对齐 EVE-NG：聚合成员链路逐条平行绘制（采用后端 `lagOffset`），每条成员各自显示两端真实接口名，并在链路束中点显示单一 `LAG ×N` 徽标；未聚合的多物理链路仍合并为 `×N` 束，避免画布杂乱。\n- 移除「设备配置」页面及其菜单/路由（终端已可完成单设备配置；「批量配置下发」与 `/api/config/*` 后端接口保留）。",
+  "version": "1.3.37",
+  "buildId": "1.3.37+20261230-2102",
+  "builtAt": "2026-12-30 21:02:40 +08:00",
+  "notes": "**修复**\n- 快捷命令按钮白底白字、几乎不可见：终端侧栏恒为深色，但 Element Plus 按钮变量沿用全局浅色主题；现为侧栏单独覆盖深色按钮变量与配色，明暗主题下均清晰可读。\n- 快捷命令按钮逐行右偏：Element Plus 的 `.el-button + .el-button { margin-left: 12px }` 在纵向 flex 列表中造成错位，已在侧栏内归零并左对齐。\n- 点击无反应：改为在 WebSocket 可用时直接发送命令内容（避免 Electron 下 `xterm.paste` 未触发 `onData`），终端未就绪时给出明确提示。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.36.exe",
-      "size": 138155894,
-      "sha256": "e7e346a1bac3c881502b84ac76512d0cf39d10369ff8a4508813a1ca8ceec650",
-      "sha512": "a9e9f9545117290ac232216723d7d1477725df57ba6f9688b91347cc79b15f784f0d7b7a1cd156f74284ea296b8bce76332c8f0d17904b96a1928f19bdc46add"
+      "fileName": "Network Automation Setup 1.3.37.exe",
+      "size": 138156423,
+      "sha256": "02829f2fc92ed4c892b947956d58d0b3f1b45c5874231e1c0d72665ee3986771",
+      "sha512": "1f4bb4bb7c3b1e348e293584a85d219d39eb5f18b9031a1d818787783ea6efade2ce1451821daeb8ddb63ecc523e21f85432cfa851f488950eb02aaabdf4cbd9"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "a1VzFkJHzRiMgsbAjG4Vn1fue0p4sbcCt+lhPmptIgEsgZip4QvqzFjM42/UAd4vGqY1ttrEZx/rsIe0BbIABA=="
+  "signature": "sgGtwNS6Z08coHSHS/7vMGzEddYoI11N8MCkf2Oqhml6jkiOhZrLFmjK7CxK7rFTK1YvqNG/qy+AB9CS1uktAA=="
 }
