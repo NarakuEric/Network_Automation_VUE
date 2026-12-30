@@ -26,9 +26,6 @@
         <el-table-column type="selection" width="42" />
         <el-table-column prop="name" label="设备名称" min-width="130" sortable="custom" />
         <el-table-column prop="ip" label="管理 IP" width="140" sortable="custom" class-name="naop-mono" />
-        <el-table-column label="来源" width="85">
-          <template #default="{ row }"><el-tag :type="row.is_simulator ? 'primary' : 'info'" size="small" effect="plain">{{ row.is_simulator ? '模拟器' : '真实' }}</el-tag></template>
-        </el-table-column>
         <el-table-column prop="type" label="设备类型" width="105" sortable="custom">
           <template #default="{ row }"><el-tag size="small" effect="light">{{ typeLabel[row.type] || row.type || '—' }}</el-tag></template>
         </el-table-column>
@@ -94,7 +91,7 @@
           <el-button size="small">选择 CSV 文件</el-button>
         </el-upload>
         <el-button size="small" @click="downloadTemplate">下载模板</el-button>
-        <span class="naop-muted">列：ip,username,password,port,device_category,device_type（来源自动识别）</span>
+        <span class="naop-muted">列：ip,username,password,port,device_category,device_type</span>
       </div>
       <el-input v-model="csvText" type="textarea" :rows="7" placeholder="或直接粘贴 CSV 内容（首行为表头）" class="naop-mono" />
       <div v-if="importResults.length" class="naop-pre" style="max-height:180px;margin-top:10px">{{ importResults.join('\n') }}</div>
@@ -399,12 +396,12 @@ async function batchAddFromScan() {
 
 function openTerminal(row) { store.openTerminal(row); }
 
-const CSV_HEADER = 'ip,username,password,port,device_category,device_type,is_simulator';
+const CSV_HEADER = 'ip,username,password,port,device_category,device_type';
 function downloadCsv(filename, text) {
   saveAs(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }), filename);
 }
 function downloadTemplate() {
-  downloadCsv('device_template.csv', CSV_HEADER + '\n192.168.1.1,admin,admin,22,auto,huawei,false\n');
+  downloadCsv('device_template.csv', CSV_HEADER + '\n192.168.1.1,admin,admin,22,auto,huawei\n');
 }
 async function exportCsv() {
   const res = await api.get('/api/devices/', {
@@ -416,7 +413,7 @@ async function exportCsv() {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [CSV_HEADER];
   all.forEach((d) => {
-    lines.push([d.ip, d.user, '', d.port || 22, d.type || 'auto', d.netmiko_type || '', d.is_simulator ? 'true' : 'false'].map(esc).join(','));
+    lines.push([d.ip, d.user, '', d.port || 22, d.type || 'auto', d.netmiko_type || ''].map(esc).join(','));
   });
   downloadCsv('devices.csv', lines.join('\n'));
   okMessage(`已导出 ${all.length} 台设备`);

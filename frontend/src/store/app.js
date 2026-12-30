@@ -2,7 +2,12 @@ import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
 
 export const useAppStore = defineStore('app', () => {
-  const theme = ref(localStorage.getItem('naop-theme') || 'light');
+  // 未手动指定主题时跟随操作系统 prefers-color-scheme
+  let systemThemeBound = false;
+  const hasManualTheme = !!localStorage.getItem('naop-theme');
+  const theme = ref(hasManualTheme
+    ? localStorage.getItem('naop-theme')
+    : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   const collapsed = ref(localStorage.getItem('naop-collapsed') === '1');
   const devices = ref([]);
   const refreshKey = ref(0);
@@ -26,6 +31,15 @@ export const useAppStore = defineStore('app', () => {
 
   function applyTheme() {
     document.documentElement.classList.toggle('dark', theme.value === 'dark');
+    if (!window.matchMedia || systemThemeBound) return;
+    systemThemeBound = true;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e) => {
+      if (localStorage.getItem('naop-theme')) return; // 用户手动切换后不再跟随系统
+      theme.value = e.matches ? 'dark' : 'light';
+      document.documentElement.classList.toggle('dark', theme.value === 'dark');
+    };
+    mq.addEventListener?.('change', onChange);
   }
 
   function toggleCollapsed() {

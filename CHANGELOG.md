@@ -4,6 +4,12 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.39] — 2026-12-30 终端外壳跟随系统主题、移除设备列表来源列
+
+**变更**
+- 终端外壳（标题栏、快捷命令侧栏、设置条、遮罩）改为明暗双套 CSS 变量，按当前终端配色主题自动切换；「跟随系统」时全局默认主题按 `prefers-color-scheme` 初始化并实时跟随系统变化（手动切换后以手动为准）。选择 Dracula / GitHub Light 等具体主题时，外壳也按明度自动匹配。
+- 设备列表移除「来源」列，CSV 模板与导出也不再包含 `is_simulator`；后端仍自动识别模拟器/真实设备用于设备类型判断。
+
 ## [1.3.38] — 2026-12-30 SSH 终端重构：确定性生命周期与命令队列
 
 **重构**
