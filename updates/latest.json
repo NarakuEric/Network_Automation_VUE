@@ -1,17 +1,17 @@
 {
-  "version": "1.3.38",
-  "buildId": "1.3.38+20261230-2132",
-  "builtAt": "2026-12-30 21:32:04 +08:00",
-  "notes": "**重构**\n- 终端实例与 WebSocket 生命周期统一由 `syncInstances()`（flush: 'post'）管理：打开/关闭/最小化/切换会话不再依赖 `nextTick` 竞态，首次打开即建立实例与连接。\n- 快捷命令改为**点击立即执行**（发送 `命令 + \\r`），并引入每会话待发命令队列 `pending`：即使点击发生在 WebSocket 建好之前，也会在 `onopen` 后自动执行，彻底解决「第一次打开点不了、必须关掉重开」的问题。\n- 侧栏默认展开，增加连接状态标签与「点击立即执行」提示；保持深色配色与整齐对齐，明暗主题均清晰可用。\n- 危险命令二次确认、搜索、主题/字号设置、多标签与断线重连均保留并适配新生命周期。",
+  "version": "1.3.39",
+  "buildId": "1.3.39+20261230-2143",
+  "builtAt": "2026-12-30 21:43:03 +08:00",
+  "notes": "**变更**\n- 终端外壳（标题栏、快捷命令侧栏、设置条、遮罩）改为明暗双套 CSS 变量，按当前终端配色主题自动切换；「跟随系统」时全局默认主题按 `prefers-color-scheme` 初始化并实时跟随系统变化（手动切换后以手动为准）。选择 Dracula / GitHub Light 等具体主题时，外壳也按明度自动匹配。\n- 设备列表移除「来源」列，CSV 模板与导出也不再包含 `is_simulator`；后端仍自动识别模拟器/真实设备用于设备类型判断。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.38.exe",
-      "size": 138156769,
-      "sha256": "f9f49d1503d7aa5cdce3a29c77efda96445081262a7027c8c55760b195f3c29a",
-      "sha512": "216be0c0034aa229bcfbb6042216e817913d5a381669c5dd49fa8f00f6896176951e399108bb22dc8b31448d44a89eedad88e2b8c51f69d8ddb7ac795f7c8818"
+      "fileName": "Network Automation Setup 1.3.39.exe",
+      "size": 138157277,
+      "sha256": "c2ea82506cdd8e61e8c096cfbed0ca201857550ecf5f43e16c32dd7ba8001303",
+      "sha512": "efecf13fd3ed91350fc00457b94c69c57c22b9e9471d950a3ceaa3a170c0ebbcf894b6061e8ca0022280dbc45edc841b7bb12409189d9b779373c9e5d3718304"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "r37MuJqEhIdf4Loum2XaOShDQIR757vC7XXM8oGMpGnx/CaQv4qHHyH12azb4tpquexs3Lvt/cq7N6uMUjqFDg=="
+  "signature": "WvtIwTWTW47btD7zMbGeZH/hwli3EdKFJAiR9+Ejz3EHDELPSgGm2WkVXJ/Fon42iGk5uihMRxeQ39o4il+0DA=="
 }
