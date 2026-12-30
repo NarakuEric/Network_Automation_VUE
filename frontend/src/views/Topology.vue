@@ -23,7 +23,7 @@
           <el-button size="small" @click="topo?.resetLayout()">重置布局</el-button>
           <el-select v-model="linkLabelMode" size="small" style="width:112px"
             @change="v => topo?.setLinkLabelMode(v)">
-            <el-option label="显示接口" value="port" />
+            <el-option label="两端接口名" value="port" />
             <el-option label="利用率" value="util" />
             <el-option label="隐藏接口" value="off" />
           </el-select>

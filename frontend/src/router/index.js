@@ -6,7 +6,6 @@ const routes = [
   { path: '/topology', name: 'topology', component: () => import('@/views/Topology.vue'), meta: { title: '网络拓扑', icon: 'Share', group: 'overview' } },
   { path: '/devices', name: 'devices', component: () => import('@/views/Devices.vue'), meta: { title: '设备列表', icon: 'Monitor', group: 'device' } },
   { path: '/monitor', name: 'monitor', component: () => import('@/views/Monitor.vue'), meta: { title: '设备监控', icon: 'TrendCharts', group: 'device' } },
-  { path: '/config', name: 'config', component: () => import('@/views/Config.vue'), meta: { title: '设备配置', icon: 'Setting', group: 'device' } },
   { path: '/batch_config', name: 'batch_config', component: () => import('@/views/BatchConfig.vue'), meta: { title: '批量配置下发', icon: 'Tickets', group: 'device' } },
   { path: '/backup', name: 'backup', component: () => import('@/views/Backup.vue'), meta: { title: '设备备份', icon: 'DocumentCopy', group: 'backup' } },
   { path: '/backup_collect', name: 'backup_collect', component: () => import('@/views/BackupCollect.vue'), meta: { title: '信息备份', icon: 'Collection', group: 'backup' } },

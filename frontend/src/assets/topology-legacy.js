@@ -85,6 +85,8 @@ export function initTopology(options = {}) {
 
   let showLabels = true;
   let linkLabelMode = 'port';
+  let endpointLabels = [];
+  let bundleBadges = [];
 
   let searchKeyword = '';
   let subnetFilter = '';
@@ -483,6 +485,11 @@ export function initTopology(options = {}) {
     groups.forEach(arr => {
       const n = arr.length;
       if (n <= 1) { arr[0] && (arr[0]._curveOffset = 0); return; }
+      // LAG 成员链路采用后端下发的 lagOffset，逐条平行显示真实接口名
+      if (arr.every(l => (l.aggregation || {}).isAggregated && typeof l.lagOffset === 'number')) {
+        arr.forEach(l => { l._curveOffset = l.lagOffset; });
+        return;
+      }
       arr.forEach((l, i) => { l._curveOffset = (i - (n - 1) / 2) * 20; });
     });
   }
@@ -531,30 +538,9 @@ export function initTopology(options = {}) {
     });
   }
 
-  function portLabelInfo(d) {
-    if (linkLabelMode === 'off') return { lines: [], width: 0, height: 0, cls: '' };
-    if (linkLabelMode === 'util') {
-      const txt = (d.util || 0) + '%';
-      return { lines: [txt], width: Math.max(42, txt.length * 6.6 + 14), height: 18, cls: utilClass(d.util || 0) };
-    }
-    const valid = p => p && p !== '—' && p !== '0';
-    const a = valid(String(d.localPort || '').trim()) ? String(d.localPort).trim() : '';
-    const b = valid(String(d.remotePort || '').trim()) ? String(d.remotePort).trim() : '';
-    if (!a && !b) return { lines: [], width: 0, height: 0, cls: '' };
-    let lines;
-    if (a && b) {
-      const one = `${a} ↔ ${b}`;
-      lines = one.length <= 24 ? [one] : [a, `↔ ${b}`];
-    } else {
-      lines = [a || b];
-    }
-    const maxLen = Math.max(...lines.map(l => l.length));
-    return {
-      lines,
-      width: Math.max(46, maxLen * 6.3 + 16),
-      height: lines.length * 13 + 8,
-      cls: '',
-    };
+  function _validPort(p) {
+    const s = String(p || '').trim();
+    return s && s !== '—' && s !== '0' ? s : '';
   }
 
   function _rectOverlap(a, b) {
@@ -563,8 +549,7 @@ export function initTopology(options = {}) {
     return x * y;
   }
 
-  function layoutLinkLabels(links) {
-    if (!links || !links.length) return;
+  function _nodeObstacles() {
     const obstacles = [];
     (topoNodes || []).forEach(n => {
       const nx = n.fx != null ? n.fx : n.x;
@@ -573,66 +558,121 @@ export function initTopology(options = {}) {
       const nameW = Math.max(80, String(n.name || '').length * 9);
       obstacles.push({ x: nx - nameW / 2, y: ny + 32, w: nameW, h: 36 });
     });
-    const placed = [];
-    const ratios = [0.5, 0.44, 0.56, 0.38, 0.62];
-    const offsets = [12, -12, 24, -24, 0];
-    links.forEach(l => {
-      const info = portLabelInfo(l);
-      l._labelInfo = info;
-      if (!info.lines.length) { l._labelX = 0; l._labelY = 0; return; }
-      const { sx, sy, tx, ty } = _endpoints(l);
-      const dx = tx - sx, dy = ty - sy;
-      const len = Math.sqrt(dx * dx + dy * dy) || 1;
-      const nx = -dy / len, ny = dx / len;
-      let best = null;
-      for (const r of ratios) {
-        for (const off of offsets) {
-          const p = buildLinkMidpoint(l, r);
-          const x = p.x + nx * off;
-          const y = p.y + ny * off;
-          const rect = {
-            x: x - info.width / 2 - 3,
-            y: y - info.height / 2 - 3,
-            w: info.width + 6,
-            h: info.height + 6,
-          };
-          let score = Math.abs(r - 0.5) * 600 + Math.abs(off) * 0.6;
-          for (const o of obstacles) score += _rectOverlap(rect, o) * 8;
-          for (const o of placed) score += _rectOverlap(rect, o) * 12;
-          if (!best || score < best.score) best = { x, y, rect, score };
-        }
-      }
-      l._labelX = best.x; l._labelY = best.y;
-      placed.push(best.rect);
+    return obstacles;
+  }
+
+  function buildBundleBadges(links) {
+    const groups = new Map();
+    (links || []).forEach(l => {
+      const agg = l.aggregation || {};
+      const isLag = !!agg.isAggregated;
+      const isBundle = !!l._isBundle && l._memberCount > 1;
+      if (!isLag && !isBundle) return;
+      const key = [l.source.id, l.target.id].sort().join('|') + '#' + (isLag ? (agg.group || 'LAG') : 'BUNDLE');
+      if (!groups.has(key)) groups.set(key, { sample: l, count: 0, isLag, key });
+      groups.get(key).count++;
+    });
+    bundleBadges = Array.from(groups.values()).map(b => {
+      const text = b.isLag ? `LAG${b.count > 1 ? ' ×' + b.count : ''}` : `×${b.count}`;
+      const w = Math.max(40, text.length * 6.6 + 14);
+      const h = 18;
+      const mid = buildLinkMidpoint(b.sample, 0.5);
+      return {
+        ...b, text, w, h,
+        x: mid.x, y: mid.y,
+        rect: { x: mid.x - w / 2 - 2, y: mid.y - h / 2 - 2, w: w + 4, h: h + 4 },
+      };
     });
   }
 
-  function renderLinkLabels(links) {
-    const sel = labelLayer.selectAll('g.topo-link-label')
-      .data(links, d => `${d.source.id}|${d.target.id}`)
+  function renderBundleBadges() {
+    const sel = lagLayer.selectAll('g.topo-bundle-mark')
+      .data(bundleBadges, d => d.key)
       .join(enter => {
-        const gn = enter.append('g').attr('class', 'topo-link-label');
-        gn.append('rect').attr('class', 'topo-link-label-bg');
-        gn.append('text').attr('class', 'topo-link-label-text');
+        const gn = enter.append('g').attr('class', 'topo-bundle-mark');
+        gn.append('rect').attr('height', 18).attr('rx', 9)
+          .attr('stroke', '#fff').attr('stroke-width', 1.5);
+        gn.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em')
+          .attr('font-size', 10).attr('font-weight', 700).attr('fill', '#fff');
         return gn;
       });
-    sel.attr('transform', d => `translate(${d._labelX},${d._labelY})`)
-      .style('display', d => (linkLabelMode === 'off' || !d._labelInfo || !d._labelInfo.lines.length) ? 'none' : null);
+    sel.attr('transform', d => `translate(${d.x},${d.y})`);
     sel.select('rect')
-      .attr('x', d => -d._labelInfo.width / 2)
-      .attr('y', d => -d._labelInfo.height / 2)
-      .attr('width', d => d._labelInfo.width)
-      .attr('height', d => d._labelInfo.height)
-      .attr('rx', 6);
-    const text = sel.select('text')
-      .attr('class', d => 'topo-link-label-text ' + (d._labelInfo.cls || ''))
-      .attr('y', d => -(d._labelInfo.lines.length - 1) * 6.5);
-    text.selectAll('tspan')
-      .data(d => d._labelInfo.lines)
-      .join('tspan')
-      .attr('x', 0)
-      .attr('dy', (_, i) => i === 0 ? 0 : 13)
-      .text(t => t);
+      .attr('x', d => -d.w / 2).attr('width', d => d.w)
+      .attr('y', d => -d.h / 2)
+      .attr('fill', d => d.isLag ? '#2563eb' : '#16a34a');
+    sel.select('text').text(d => d.text);
+  }
+
+  // EVE-NG 风格：每条链路在两个端点旁各显示本端真实接口名
+  function layoutLinkLabels(links) {
+    endpointLabels = [];
+    if (!links || !links.length || linkLabelMode === 'off') return;
+    const obstacles = _nodeObstacles().concat(bundleBadges.map(b => b.rect));
+    const placed = [];
+    const dists = [48, 60, 74, 90, 110, 130];
+    const perps = [12, -12, 22, -22, 32, -32, 0];
+
+    links.forEach(l => {
+      if (linkLabelMode === 'util') {
+        const txt = (l.util || 0) + '%';
+        const w = Math.max(42, txt.length * 6.6 + 14), h = 18;
+        const pos = buildLinkMidpoint(l, 0.5);
+        endpointLabels.push({
+          link: l, side: 'util', text: txt, x: pos.x, y: pos.y,
+          w, h, cls: utilClass(l.util || 0), hidden: false,
+        });
+        return;
+      }
+      const { sx, sy, tx, ty } = _endpoints(l);
+      const dx = tx - sx, dy = ty - sy;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const nx = -uy, ny = ux;
+      const ends = [
+        { side: 'local', text: _validPort(l.localPort), x0: sx, y0: sy, dir: 1 },
+        { side: 'remote', text: _validPort(l.remotePort), x0: tx, y0: ty, dir: -1 },
+      ];
+      ends.forEach(e => {
+        if (!e.text) return;
+        const w = Math.max(42, e.text.length * 6.3 + 14), h = 18;
+        let best = null;
+        for (const d of dists) {
+          for (const off of perps) {
+            const x = e.x0 + ux * d * e.dir + nx * off;
+            const y = e.y0 + uy * d * e.dir + ny * off;
+            const rect = { x: x - w / 2 - 2, y: y - h / 2 - 2, w: w + 4, h: h + 4 };
+            let score = Math.abs(d - 48) * 0.8 + Math.abs(off) * 0.7;
+            for (const o of obstacles) score += _rectOverlap(rect, o) * 10;
+            for (const o of placed) score += _rectOverlap(rect, o) * 14;
+            if (!best || score < best.score) best = { x, y, rect, score };
+          }
+        }
+        placed.push(best.rect);
+        endpointLabels.push({
+          link: l, side: e.side, text: e.text, x: best.x, y: best.y,
+          w, h, cls: '', hidden: false,
+        });
+      });
+    });
+  }
+
+  function renderLinkLabels() {
+    const sel = labelLayer.selectAll('g.topo-endpoint-label')
+      .data(endpointLabels, d => `${d.link.source.id}|${d.link.target.id}|${d.side}`)
+      .join(enter => {
+        const gn = enter.append('g').attr('class', 'topo-endpoint-label');
+        gn.append('rect').attr('class', 'topo-endpoint-label-bg');
+        gn.append('text').attr('class', 'topo-endpoint-label-text');
+        return gn;
+      });
+    sel.attr('transform', d => `translate(${d.x},${d.y})`)
+      .style('display', d => d.hidden ? 'none' : null);
+    sel.select('rect')
+      .attr('x', d => -d.w / 2).attr('y', d => -d.h / 2)
+      .attr('width', d => d.w).attr('height', d => d.h).attr('rx', 4);
+    sel.select('text').attr('class', d => 'topo-endpoint-label-text ' + (d.cls || ''))
+      .text(d => d.text);
   }
 
   function buildNeighborMap(links) {
@@ -748,16 +788,20 @@ export function initTopology(options = {}) {
 
     linkLayer.selectAll('path.topo-link').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : null);
     hitLayer.selectAll('path.topo-link-hit').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : null);
-    labelLayer.selectAll('g.topo-link-label').classed('filtered-out', isLinkHidden)
-      .style('display', d => isLinkHidden(d) || linkLabelMode === 'off' || !d._labelInfo?.lines.length ? 'none' : null);
-    lagLayer.selectAll('g.topo-bundle-mark').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : null);
+    endpointLabels.forEach(lb => { lb.hidden = isLinkHidden(lb.link); });
+    renderLinkLabels();
+    bundleBadges.forEach(b => { b.hidden = isLinkHidden(b.sample); });
+    lagLayer.selectAll('g.topo-bundle-mark').classed('filtered-out', d => isLinkHidden(d.sample))
+      .style('display', d => isLinkHidden(d.sample) ? 'none' : null);
   }
 
   function mergeParallelLinks(links) {
     const groups = new Map();
+    const lagLinks = [];
     links.forEach(l => {
-      const isLag = !!(l.aggregation && l.aggregation.isAggregated);
-      const key = [l.source.id, l.target.id].sort().join('|') + '#' + (isLag ? 'L' : 'N');
+      // 聚合成员逐条绘制，保留每条成员的真实接口名（对齐 EVE-NG）
+      if ((l.aggregation || {}).isAggregated) { lagLinks.push(l); return; }
+      const key = [l.source.id, l.target.id].sort().join('|');
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(l);
     });
@@ -770,11 +814,9 @@ export function initTopology(options = {}) {
       base.util = Math.max(...arr.map(l => l.util || 0));
       base.localUtil = Math.max(...arr.map(l => l.localUtil || 0));
       base.remoteUtil = Math.max(...arr.map(l => l.remoteUtil || 0));
-      const lagMember = arr.find(l => (l.aggregation || {}).isAggregated);
-      if (lagMember) base.aggregation = { ...lagMember.aggregation, memberCount: arr.length };
       merged.push(base);
     });
-    return merged;
+    return merged.concat(lagLinks);
   }
 
   function build(opts) {
@@ -842,6 +884,7 @@ export function initTopology(options = {}) {
       .data(mergedLinks, d => `${d.source.id}|${d.target.id}`)
       .join('path').attr('class', 'topo-link-hit').attr('d', d => buildLinkPath(d));
 
+    buildBundleBadges(mergedLinks);
     layoutLinkLabels(mergedLinks);
 
     const node = nodeLayer.selectAll('g.topo-node')
@@ -863,32 +906,13 @@ export function initTopology(options = {}) {
     node.select('.node-sub').text(d => d.ip);
     node.select('.node-image').attr('href', d => ICONS[d.type] || defaultIcon);
 
-    renderLinkLabels(mergedLinks);
-
-    const bundleMarks = lagLayer.selectAll('g.topo-bundle-mark')
-      .data(mergedLinks.filter(l => (l._isBundle && l._memberCount > 1) || (!l._isBundle && (l.aggregation || {}).isAggregated)), d => `${d.source.id}|${d.target.id}`)
-      .join(enter => {
-        const gn = enter.append('g').attr('class', 'topo-bundle-mark');
-        gn.append('rect').attr('x', -22).attr('y', -10).attr('width', 44).attr('height', 20).attr('rx', 10)
-          .attr('fill', d => (d.aggregation || {}).isAggregated ? '#2563eb' : '#16a34a').attr('stroke', '#fff').attr('stroke-width', 1.5);
-        gn.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em').attr('font-size', 10).attr('font-weight', 700).attr('fill', '#fff');
-        return gn;
-      })
-      .attr('transform', d => {
-        const mid = buildLinkMidpoint(d, 0.5);
-        return `translate(${mid.x}, ${mid.y})`;
-      });
-
-    bundleMarks.select('text').text(d => {
-      const n = d._isBundle ? d._memberCount : ((d.aggregation || {}).memberCount || 1);
-      return (d.aggregation || {}).isAggregated ? 'LAG' : (n > 1 ? `×${n}` : '');
-    });
-
-    bundleMarks.selectAll('title').remove();
-    bundleMarks.append('title').text(d => {
-      const n = d._isBundle ? d._memberCount : ((d.aggregation || {}).memberCount || 1);
-      return (d.aggregation || {}).isAggregated ? `链路聚合 ${(d.aggregation || {}).group || 'LAG'}（${n} 条成员链路）` : `${n} 条物理链路（未做 LAG）`;
-    });
+    renderLinkLabels();
+    renderBundleBadges();
+    lagLayer.selectAll('g.topo-bundle-mark').selectAll('title').remove();
+    lagLayer.selectAll('g.topo-bundle-mark').append('title')
+      .text(d => d.isLag
+        ? `链路聚合 ${(d.sample.aggregation || {}).group || 'LAG'}（${d.count} 条成员链路）`
+        : `${d.count} 条物理链路（未做 LAG）`);
 
     const neighborMap = buildNeighborMap(mergedLinks);
 
@@ -984,12 +1008,10 @@ export function initTopology(options = {}) {
         dragMoves.forEach(m => (nodeIndex.get(m.node.id) || []).forEach(l => relLinks.add(l)));
         linkLayer.selectAll('path.topo-link').filter(l => relLinks.has(l)).attr('d', l => buildLinkPath(l));
         hitLayer.selectAll('path.topo-link-hit').filter(l => relLinks.has(l)).attr('d', l => buildLinkPath(l));
+        buildBundleBadges(mergedLinks);
         layoutLinkLabels(mergedLinks);
-        renderLinkLabels(mergedLinks);
-        lagLayer.selectAll('g.topo-bundle-mark').attr('transform', d => {
-          const mid = buildLinkMidpoint(d, 0.5);
-          return `translate(${mid.x}, ${mid.y})`;
-        });
+        renderLinkLabels();
+        renderBundleBadges();
       })
       .on('end', function (e, d) {
         d3.select(this).classed('dragging', false);
@@ -1464,7 +1486,6 @@ export function initTopology(options = {}) {
   function setLinkLabelMode(mode) {
     linkLabelMode = ['port', 'util', 'off'].includes(mode) ? mode : 'off';
     layoutLinkLabels(topoLinks);
-    renderLinkLabels(topoLinks);
     applyFilter();
   }
 
