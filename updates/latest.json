@@ -1,17 +1,17 @@
 {
-  "version": "1.3.40",
-  "buildId": "1.3.40+20261231-0245",
-  "builtAt": "2026-12-31 02:45:53 +08:00",
-  "notes": "**新增**\n- 新增「日志中心」菜单页，双 Tab 展示**操作审计**与**运行日志**，支持级别/类别/结果/关键字过滤、分页、15 秒自动刷新、CSV 导出与手动清空（需确认）。\n- 新增 `OperationLog` 审计表（迁移 0019）与统一脱敏审计模块 `audit.py`：在设备增删改/采集、备份、配置会话与命令执行、SSH 终端连接、拓扑采集、安全拒绝、前端异常等关键路径埋点。\n- 前端全局异常（脚本错误、未处理 Promise 拒绝、接口错误）自动上报并落审计，敏感字段（密码/token/密钥/长密文）自动脱敏。\n- 运行日志轮转调整为 5MB × 5 份；设备 CLI 原始回显降为 DEBUG 默认不落盘，命令只记摘要（命令词 + 参数个数），不记命令全文。\n\n**保留策略**\n- 审计表自动保留 30 天或最新 5000 条，超出即清理；支持手动清空。",
+  "version": "1.3.41",
+  "buildId": "1.3.41+20261231-0349",
+  "builtAt": "2026-12-31 03:49:35 +08:00",
+  "notes": "**变更**\n- 左键仅用于拖选文本，不再自动复制；右键弹出 Element Plus 菜单（复制选中 / 粘贴 / 全选），支持 Esc / 点击别处 / 失焦关闭，并跟随终端外壳明暗主题。\n- 粘贴改为读取剪贴板后经 WebSocket 直接发送，换行统一为 CR 并过滤鼠标报告序列；复制带 `execCommand` 兜底，Electron 主进程仅对本应用窗口放行剪贴板读取权限。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.40.exe",
-      "size": 138168440,
-      "sha256": "ff8ed196e3bfd98719f3565f0099675298ef3aefc0cbba52ca8da5414a830341",
-      "sha512": "0f39f7084c6f13bea1f7c1e9e8949743c7bdf7f93af6f1a683785da3cd81b0acae330dff462d23c7f561c7f5b297d9a0be968bde578c6cd0dd396ca888677546"
+      "fileName": "Network Automation Setup 1.3.41.exe",
+      "size": 138169855,
+      "sha256": "63be927c334791831cd05ff814abc99f2996551a6b755ecba2e96dfd953976d7",
+      "sha512": "d96597d418b635e246c2694435f2b5199dbff7d4049d0e9ee097a45b30bacba6530b806f8101e77af3c2a789e8b36b3e65da0225183b62e76580e68eaae05c95"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "pEyz0cLecj03WAtZrS2PJXrQskJpyVUMWJko4sN+CIZpvg/Whp3vIvczIcTvVjcOAfYj266mTzMmHSbuGN9uBA=="
+  "signature": "LmXithCjGO2lURGhZhywbT5tcauUvNXLsfwxhvX6oX2CyemHmFMT7pg+7cI/ZX1hgH3/GDjKSbCIIFIkw7jjBA=="
 }
