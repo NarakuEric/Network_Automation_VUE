@@ -84,7 +84,7 @@ export function initTopology(options = {}) {
   let nodeIndex = new Map();
 
   let showLabels = true;
-  let linkLabelMode = 'off';
+  let linkLabelMode = 'port';
 
   let searchKeyword = '';
   let subnetFilter = '';
@@ -531,6 +531,110 @@ export function initTopology(options = {}) {
     });
   }
 
+  function portLabelInfo(d) {
+    if (linkLabelMode === 'off') return { lines: [], width: 0, height: 0, cls: '' };
+    if (linkLabelMode === 'util') {
+      const txt = (d.util || 0) + '%';
+      return { lines: [txt], width: Math.max(42, txt.length * 6.6 + 14), height: 18, cls: utilClass(d.util || 0) };
+    }
+    const valid = p => p && p !== '—' && p !== '0';
+    const a = valid(String(d.localPort || '').trim()) ? String(d.localPort).trim() : '';
+    const b = valid(String(d.remotePort || '').trim()) ? String(d.remotePort).trim() : '';
+    if (!a && !b) return { lines: [], width: 0, height: 0, cls: '' };
+    let lines;
+    if (a && b) {
+      const one = `${a} ↔ ${b}`;
+      lines = one.length <= 24 ? [one] : [a, `↔ ${b}`];
+    } else {
+      lines = [a || b];
+    }
+    const maxLen = Math.max(...lines.map(l => l.length));
+    return {
+      lines,
+      width: Math.max(46, maxLen * 6.3 + 16),
+      height: lines.length * 13 + 8,
+      cls: '',
+    };
+  }
+
+  function _rectOverlap(a, b) {
+    const x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    return x * y;
+  }
+
+  function layoutLinkLabels(links) {
+    if (!links || !links.length) return;
+    const obstacles = [];
+    (topoNodes || []).forEach(n => {
+      const nx = n.fx != null ? n.fx : n.x;
+      const ny = n.fy != null ? n.fy : n.y;
+      obstacles.push({ x: nx - 30, y: ny - 30, w: 60, h: 60 });
+      const nameW = Math.max(80, String(n.name || '').length * 9);
+      obstacles.push({ x: nx - nameW / 2, y: ny + 32, w: nameW, h: 36 });
+    });
+    const placed = [];
+    const ratios = [0.5, 0.44, 0.56, 0.38, 0.62];
+    const offsets = [12, -12, 24, -24, 0];
+    links.forEach(l => {
+      const info = portLabelInfo(l);
+      l._labelInfo = info;
+      if (!info.lines.length) { l._labelX = 0; l._labelY = 0; return; }
+      const { sx, sy, tx, ty } = _endpoints(l);
+      const dx = tx - sx, dy = ty - sy;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      let best = null;
+      for (const r of ratios) {
+        for (const off of offsets) {
+          const p = buildLinkMidpoint(l, r);
+          const x = p.x + nx * off;
+          const y = p.y + ny * off;
+          const rect = {
+            x: x - info.width / 2 - 3,
+            y: y - info.height / 2 - 3,
+            w: info.width + 6,
+            h: info.height + 6,
+          };
+          let score = Math.abs(r - 0.5) * 600 + Math.abs(off) * 0.6;
+          for (const o of obstacles) score += _rectOverlap(rect, o) * 8;
+          for (const o of placed) score += _rectOverlap(rect, o) * 12;
+          if (!best || score < best.score) best = { x, y, rect, score };
+        }
+      }
+      l._labelX = best.x; l._labelY = best.y;
+      placed.push(best.rect);
+    });
+  }
+
+  function renderLinkLabels(links) {
+    const sel = labelLayer.selectAll('g.topo-link-label')
+      .data(links, d => `${d.source.id}|${d.target.id}`)
+      .join(enter => {
+        const gn = enter.append('g').attr('class', 'topo-link-label');
+        gn.append('rect').attr('class', 'topo-link-label-bg');
+        gn.append('text').attr('class', 'topo-link-label-text');
+        return gn;
+      });
+    sel.attr('transform', d => `translate(${d._labelX},${d._labelY})`)
+      .style('display', d => (linkLabelMode === 'off' || !d._labelInfo || !d._labelInfo.lines.length) ? 'none' : null);
+    sel.select('rect')
+      .attr('x', d => -d._labelInfo.width / 2)
+      .attr('y', d => -d._labelInfo.height / 2)
+      .attr('width', d => d._labelInfo.width)
+      .attr('height', d => d._labelInfo.height)
+      .attr('rx', 6);
+    const text = sel.select('text')
+      .attr('class', d => 'topo-link-label-text ' + (d._labelInfo.cls || ''))
+      .attr('y', d => -(d._labelInfo.lines.length - 1) * 6.5);
+    text.selectAll('tspan')
+      .data(d => d._labelInfo.lines)
+      .join('tspan')
+      .attr('x', 0)
+      .attr('dy', (_, i) => i === 0 ? 0 : 13)
+      .text(t => t);
+  }
+
   function buildNeighborMap(links) {
     const map = new Map();
     links.forEach(l => {
@@ -644,7 +748,8 @@ export function initTopology(options = {}) {
 
     linkLayer.selectAll('path.topo-link').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : null);
     hitLayer.selectAll('path.topo-link-hit').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : null);
-    labelLayer.selectAll('text.topo-link-label').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : (linkLabelMode === 'off' ? 'none' : null));
+    labelLayer.selectAll('g.topo-link-label').classed('filtered-out', isLinkHidden)
+      .style('display', d => isLinkHidden(d) || linkLabelMode === 'off' || !d._labelInfo?.lines.length ? 'none' : null);
     lagLayer.selectAll('g.topo-bundle-mark').classed('filtered-out', isLinkHidden).style('display', d => isLinkHidden(d) ? 'none' : null);
   }
 
@@ -737,10 +842,7 @@ export function initTopology(options = {}) {
       .data(mergedLinks, d => `${d.source.id}|${d.target.id}`)
       .join('path').attr('class', 'topo-link-hit').attr('d', d => buildLinkPath(d));
 
-    mergedLinks.forEach(d => {
-      const pos = buildLinkMidpoint(d, 0.3);
-      d._labelX = pos.x; d._labelY = pos.y;
-    });
+    layoutLinkLabels(mergedLinks);
 
     const node = nodeLayer.selectAll('g.topo-node')
       .data(nodes, d => d.id)
@@ -761,13 +863,7 @@ export function initTopology(options = {}) {
     node.select('.node-sub').text(d => d.ip);
     node.select('.node-image').attr('href', d => ICONS[d.type] || defaultIcon);
 
-    labelLayer.selectAll('text.topo-link-label')
-      .data(mergedLinks, d => `${d.source.id}|${d.target.id}`)
-      .join('text')
-      .attr('class', d => linkLabelMode === 'util' ? 'topo-link-label ' + utilClass(d.util || 0) : 'topo-link-label')
-      .attr('x', d => d._labelX).attr('y', d => d._labelY)
-      .text(d => linkLabelMode === 'port' ? prettyPort(d.localPort || '') : (linkLabelMode === 'util' ? (d.util || 0) + '%' : ''))
-      .style('display', linkLabelMode === 'off' ? 'none' : null);
+    renderLinkLabels(mergedLinks);
 
     const bundleMarks = lagLayer.selectAll('g.topo-bundle-mark')
       .data(mergedLinks.filter(l => (l._isBundle && l._memberCount > 1) || (!l._isBundle && (l.aggregation || {}).isAggregated)), d => `${d.source.id}|${d.target.id}`)
@@ -887,6 +983,13 @@ export function initTopology(options = {}) {
         const relLinks = new Set();
         dragMoves.forEach(m => (nodeIndex.get(m.node.id) || []).forEach(l => relLinks.add(l)));
         linkLayer.selectAll('path.topo-link').filter(l => relLinks.has(l)).attr('d', l => buildLinkPath(l));
+        hitLayer.selectAll('path.topo-link-hit').filter(l => relLinks.has(l)).attr('d', l => buildLinkPath(l));
+        layoutLinkLabels(mergedLinks);
+        renderLinkLabels(mergedLinks);
+        lagLayer.selectAll('g.topo-bundle-mark').attr('transform', d => {
+          const mid = buildLinkMidpoint(d, 0.5);
+          return `translate(${mid.x}, ${mid.y})`;
+        });
       })
       .on('end', function (e, d) {
         d3.select(this).classed('dragging', false);
@@ -1358,6 +1461,13 @@ export function initTopology(options = {}) {
     options.onLabelsChange?.(true);
   }
 
+  function setLinkLabelMode(mode) {
+    linkLabelMode = ['port', 'util', 'off'].includes(mode) ? mode : 'off';
+    layoutLinkLabels(topoLinks);
+    renderLinkLabels(topoLinks);
+    applyFilter();
+  }
+
   function toggleLabels() {
     showLabels = !showLabels;
     stage.classList.toggle('topo-labels-hidden', !showLabels);
@@ -1541,6 +1651,7 @@ export function initTopology(options = {}) {
     focusFirstHit,
     setFilter,
     toggleLabels,
+    setLinkLabelMode,
     showAllLabels,
     fitView,
     resetLayout,

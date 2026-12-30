@@ -1977,20 +1977,25 @@ def collect_lldp_neighbors(device):
             out = conn.send_command('display lldp neighbor brief',
                                     read_timeout=30)
             logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
-            return _parse_huawei_lldp(out)
+            items = _parse_huawei_lldp(out)
         elif dtype.startswith('cisco'):
             out = conn.send_command('show lldp neighbors', read_timeout=30)
             logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
-            return _parse_cisco_lldp(out)
+            items = _parse_cisco_lldp(out)
         elif dtype.startswith('juniper'):
             out = conn.send_command('show lldp neighbors', read_timeout=30)
             logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
-            return _parse_juniper_lldp(out)
+            items = _parse_juniper_lldp(out)
         elif dtype.startswith(('hp', 'h3c')):
             out = conn.send_command('display lldp neighbor-information list',
                                     read_timeout=30)
             logger.info(f'[LLDP] {device.name} 原始输出:\n{out}')
-            return _parse_h3c_lldp(out)
+            items = _parse_h3c_lldp(out)
+        else:
+            items = []
+        # 统一在采集源头归一化对端端口（如 Juniper ifIndex 528 → ge-0/0/1），
+        # 让拓扑、端口台账、设备详情等所有消费方都拿到真实接口名
+        return _normalize_lldp_items(items)
     except Exception as e:
         logger.info(f'[LLDP] {device.name} 采集异常: {e}')
         return []
@@ -3479,6 +3484,25 @@ def get_juniper_ifindex_map(device, refresh=False):
     except Exception as e:
         logger.info('[ifindex] %s 采集失败: %s', device.name, e)
     return _JUNIPER_IFINDEX_CACHE.get(ip, {})
+
+
+def _normalize_lldp_items(items):
+    """把 LLDP 解析结果中的数字 ifIndex 统一映射为对端真实接口名。"""
+    from .models import Device
+    for nb in items or []:
+        name = (nb.get('neighbor_name') or '').strip()
+        peer = None
+        if name:
+            peer = Device.objects.filter(ip_address=name).first()
+            if not peer:
+                peer = Device.objects.filter(name__iexact=name).first()
+            short = name.rstrip('.').split('.')[0].strip()
+            if not peer and short:
+                peer = Device.objects.filter(name__iexact=short).first()
+            if not peer and short:
+                peer = Device.objects.filter(name__icontains=short).first()
+        nb['neighbor_port'] = resolve_lldp_remote_port(peer, nb.get('neighbor_port'))
+    return items
 
 
 def resolve_lldp_remote_port(peer_device, remote_port):

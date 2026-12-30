@@ -21,6 +21,12 @@
           <el-button size="small" :loading="refreshing" @click="runRefresh">刷新</el-button>
           <el-button size="small" @click="topo?.fitView()">适应视图</el-button>
           <el-button size="small" @click="topo?.resetLayout()">重置布局</el-button>
+          <el-select v-model="linkLabelMode" size="small" style="width:112px"
+            @change="v => topo?.setLinkLabelMode(v)">
+            <el-option label="显示接口" value="port" />
+            <el-option label="利用率" value="util" />
+            <el-option label="隐藏接口" value="off" />
+          </el-select>
           <el-button size="small" @click="labelsVisible = topo.toggleLabels()">
             {{ labelsVisible ? '隐藏标签' : '显示标签' }}
           </el-button>
@@ -103,6 +109,7 @@ const subnets = ref([]);
 const subnetFilter = ref('');
 const keyword = ref('');
 const labelsVisible = ref(true);
+const linkLabelMode = ref('port');
 const fetching = ref(false);
 const refreshing = ref(false);
 const filters = reactive({ online: true, alarm: true, offline: true, lag: false });

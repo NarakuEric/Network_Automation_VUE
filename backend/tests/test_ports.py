@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from app_network_automation.utils import (
     _JUNIPER_IFINDEX_CACHE,
+    _normalize_lldp_items,
     _parse_juniper_ifindex_map,
     _parse_juniper_intf_rates,
     resolve_lldp_remote_port,
@@ -67,3 +68,25 @@ def test_peer_fqdn_normalized_to_managed_name():
     unknown, display = _match_peer_device('Unmanaged_Switch.example.com')
     assert unknown is None
     assert display == 'Unmanaged_Switch.example.com'
+
+
+def test_lldp_items_resolve_ifindex_at_source():
+    from app_network_automation.models import Device
+
+    juniper = Device.objects.create(
+        name='Juniper_Vmx_R1', ip_address='192.168.221.10',
+        username='admin', password_enc='', port=22,
+        netmiko_type='juniper_junos',
+    )
+    _JUNIPER_IFINDEX_CACHE[juniper.ip_address] = {'528': 'ge-0/0/1'}
+    try:
+        items = _normalize_lldp_items([
+            {'local_port': 'Gi0/3', 'neighbor_name': 'Juniper_Vmx_R1.cisco.com',
+             'neighbor_port': '528'},
+            {'local_port': 'Gi0/1', 'neighbor_name': 'Huawei_AR6700_R1',
+             'neighbor_port': 'GE0/0/0'},
+        ])
+        assert items[0]['neighbor_port'] == 'ge-0/0/1'
+        assert items[1]['neighbor_port'] == 'GE0/0/0'
+    finally:
+        _JUNIPER_IFINDEX_CACHE.pop(juniper.ip_address, None)
