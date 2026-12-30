@@ -1,17 +1,17 @@
 {
-  "version": "1.3.30",
-  "buildId": "1.3.30+20261230-0733",
-  "builtAt": "2026-12-30 07:33:06 +08:00",
-  "notes": "**修复**\n- 1.3.28 引入的「设备密码解密失败」根因：Django `connection_created` 信号默认弱引用，`AppConfig.ready()` 内的局部回调被 GC 回收，旧硬编码密钥迁移从未执行。现改为模块级函数 + `weak=False`，迁移幂等且 `Device.password` 读取旧密文时自动重加密自愈；内嵌服务启动自动执行 `migrate`，安装版升级不再漏新迁移。\n- 终端打开离线设备时先 TCP 探活再解密密码，不再把「设备离线」误报成「密码解密失败」。\n- 批量导入弹窗与列表页重复的「下载模板」按钮冲突：模板按钮只保留在导入弹窗内。\n- 终端快捷命令过滤已禁用模板，提示可查看完整命令，危险命令确认与焦点顺序修正。\n\n**变更**\n- 更新中心前端重做：状态横幅、当前/最新版本的对比卡片、更新内容与下载进度、官方来源与签名校验分区，已是最新版本时主按钮明确禁用并显示「已是最新版本」；全面跟随明暗主题。\n- 新增 EVE-NG Pro `intel/*.yml` 节点目录（242 个节点）分类数据，设备增加「真实设备 / 模拟器」来源字段：模拟器按 EVE-NG intel 目录判断设备类型，真实设备沿用原厂商/型号启发式；添加/编辑/扫描/CSV 导入/列表筛选/导出均支持来源字段。\n- 设备列表按原项目对齐：补齐设备序列号/",
+  "version": "1.3.31",
+  "buildId": "1.3.31+20261230-0803",
+  "builtAt": "2026-12-30 08:03:05 +08:00",
+  "notes": "**变更**\n- 前端 UI 全面 Element Plus 化：终端标签/图标/快捷命令、拓扑筛选芯片与详情面板关闭、关于弹窗、批量导入 CSV 上传与扫描结果、批量添加进度（el-progress + el-table + el-tag）全部改用 Element Plus 组件；`check-ui-style` 守卫收紧为禁止一切原生按钮/表单/表格控件。\n- 取消手动选择「真实设备 / 模拟器」：新增设备、扫描添加、信息采集时自动按 EVE-NG intel 目录判断来源与类型，列表页仅展示自动识别结果。\n- 更新中心已最新版本时不再显示带边框的禁用按钮，改为与整体风格一致的 Element Plus 状态标签。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.30.exe",
-      "size": 138150792,
-      "sha256": "0af47aa7b4fb1bbf66846d4c8a60dca23d8bec92097d3d11d4169e92d6a3ad4c",
-      "sha512": "7fe288be1726bff7a085b53711cb5de461a18d4387e180fd711e849d34503db45e11c1887f1af3f0d0495403bfe78f5523f36951555d7fed18dfcf5b66e041dc"
+      "fileName": "Network Automation Setup 1.3.31.exe",
+      "size": 138150487,
+      "sha256": "e146c01a520a0146b249e6916dd78550663f92414f80077d1b9f8b056f7d7636",
+      "sha512": "1cb35b428837024a14ce1ee47392df10cefa5cd9065a07406ea126fa365beac2d01106330ee057604b9414385b7a47f12c99ea53beb0d7d3e40c98448863e318"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "pLrmwjcX+ZKt72sBukHvVuh1b13s4R2gDmWi9RA5BDR5xGlkNsoYIoC6qY4R2Ncjo66qfPDFFjMul41FRd4ECA=="
+  "signature": "WkYQlsEFi9M46kHqYf62m8Vbu9Z4fA1gfm3nr8mRJ8Jhr56YNV3fTJFwwcjAndrS+YUa0HJM0+DOWN66W+2tAA=="
 }
