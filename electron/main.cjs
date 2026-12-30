@@ -162,6 +162,12 @@ async function createWindow(apiBase) {
       sandbox: true,
     },
   });
+  // 仅对本应用窗口放行剪贴板读取（终端右键「粘贴」需要）
+  mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
+    const allowed = webContents.id === mainWindow.webContents.id
+      && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write');
+    callback(allowed);
+  });
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {

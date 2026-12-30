@@ -4,6 +4,12 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.41] — 2026-12-31 终端鼠标交互对齐 EVE-NG Lab Exam
+
+**变更**
+- 左键仅用于拖选文本，不再自动复制；右键弹出 Element Plus 菜单（复制选中 / 粘贴 / 全选），支持 Esc / 点击别处 / 失焦关闭，并跟随终端外壳明暗主题。
+- 粘贴改为读取剪贴板后经 WebSocket 直接发送，换行统一为 CR 并过滤鼠标报告序列；复制带 `execCommand` 兜底，Electron 主进程仅对本应用窗口放行剪贴板读取权限。
+
 ## [1.3.40] — 2026-12-31 日志中心：结构化操作审计 + 分级运行日志
 
 **新增**

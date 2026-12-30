@@ -90,6 +90,17 @@
           </div>
         </aside>
       </div>
+
+      <!-- 终端右键菜单：左键拖选，右键弹出 复制 / 粘贴 / 全选（对齐 EVE-NG Lab Exam） -->
+      <div v-if="ctxMenu" class="term-ctx" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
+        @mousedown.stop @contextmenu.prevent.stop>
+        <el-menu class="term-ctx-menu" @select="onCtxSelect">
+          <el-menu-item index="copy" :disabled="!ctxMenu.hasSelection">复制选中</el-menu-item>
+          <el-menu-item index="paste">粘贴</el-menu-item>
+          <el-menu-item index="selectAll">全选</el-menu-item>
+        </el-menu>
+        <div class="term-ctx-tip">左键拖选文本 · Ctrl+V 亦可粘贴</div>
+      </div>
     </div>
   </div>
 
@@ -137,6 +148,7 @@ const searchText = ref('');
 const allCommands = ref([]);
 const commandsLoaded = ref(false);
 const activeReady = ref(false);
+const ctxMenu = ref(null);
 
 const containers = new Map();
 const instances = new Map();
@@ -196,6 +208,77 @@ function highlightOutput(text) {
 function setContainer(id, el) {
   if (el) containers.set(id, el);
   else containers.delete(id);
+}
+
+// 右键菜单：左键只负责拖选，右键才弹出复制/粘贴/全选
+function closeCtxMenu() {
+  ctxMenu.value = null;
+}
+function openCtxMenu(e, inst) {
+  if (!inst || inst.destroyed) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const hasSelection = !!inst.term.getSelection();
+  ctxMenu.value = {
+    x: Math.min(e.clientX, window.innerWidth - 176),
+    y: Math.min(e.clientY, window.innerHeight - 148),
+    hasSelection,
+    inst,
+  };
+}
+function sanitizePaste(text) {
+  return String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n/g, '\r')
+    // 过滤终端鼠标报告序列，避免粘贴把鼠标追踪编码喂给设备
+    .replace(/\x1b\[<\d+;\d+;\d+[Mm]/g, '')
+    .replace(/\x1b\[M[\s\S]{3}/g, '');
+}
+async function copySelection(inst) {
+  const text = inst?.term?.getSelection() || '';
+  closeCtxMenu();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch { /* ignore */ }
+    ta.remove();
+  }
+  inst?.term?.focus();
+}
+async function pasteFromClipboard(inst) {
+  closeCtxMenu();
+  if (!inst?.ready || inst.ws?.readyState !== WebSocket.OPEN) {
+    return ElMessage.warning('终端尚未连接，暂不能粘贴');
+  }
+  let text = '';
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    return ElMessage.info('剪贴板读取受限，请使用 Ctrl+V 粘贴');
+  }
+  const clean = sanitizePaste(text);
+  if (clean) instSend(inst, clean);
+  inst.term.focus();
+}
+function selectAllText(inst) {
+  closeCtxMenu();
+  inst?.term?.selectAll();
+  inst?.term?.focus();
+}
+function onCtxSelect(index) {
+  const inst = ctxMenu.value?.inst;
+  if (index === 'copy') copySelection(inst);
+  else if (index === 'paste') pasteFromClipboard(inst);
+  else if (index === 'selectAll') selectAllText(inst);
+}
+function onEscClose(e) {
+  if (e.key === 'Escape') closeCtxMenu();
 }
 
 function getActiveInst() {
@@ -295,25 +378,8 @@ function createInstance(session) {
   };
   instances.set(session.id, inst);
 
-  el.addEventListener('mouseup', () => setTimeout(() => {
-    const sel = term.getSelection();
-    if (sel) {
-      navigator.clipboard?.writeText(sel).catch(() => {});
-      term.clearSelection();
-    }
-  }, 10));
-  el.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    const sel = term.getSelection();
-    if (sel) {
-      navigator.clipboard?.writeText(sel).catch(() => {});
-      term.clearSelection();
-      return;
-    }
-    navigator.clipboard?.readText().then((t) => { if (t) term.paste(t); }).catch(() => {
-      ElMessage.info('请使用 Ctrl+Shift+V 粘贴');
-    });
-  });
+  // 左键拖选交给 xterm 自身处理，不再自动复制；右键弹出 Element Plus 菜单
+  el.addEventListener('contextmenu', (e) => openCtxMenu(e, inst));
 
   term.onData(async (data) => {
     if (data === '\r') {
@@ -444,9 +510,17 @@ const onWinResize = () => fit();
 onMounted(() => {
   loadCommands();
   window.addEventListener('resize', onWinResize);
+  window.addEventListener('mousedown', closeCtxMenu);
+  window.addEventListener('blur', closeCtxMenu);
+  window.addEventListener('resize', closeCtxMenu);
+  window.addEventListener('keydown', onEscClose);
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onWinResize);
+  window.removeEventListener('mousedown', closeCtxMenu);
+  window.removeEventListener('blur', closeCtxMenu);
+  window.removeEventListener('resize', closeCtxMenu);
+  window.removeEventListener('keydown', onEscClose);
   for (const id of Array.from(instances.keys())) disposeInstance(id);
 });
 </script>
@@ -557,6 +631,25 @@ onBeforeUnmount(() => {
   font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .term-snippet:hover { background: var(--sh-surface-hover); color: var(--sh-text-strong); border-color: var(--sh-border-btn); }
+
+.term-ctx {
+  position: fixed; z-index: 2100; width: 168px;
+  border: 1px solid var(--sh-border-btn); border-radius: 8px; overflow: hidden;
+  background: var(--sh-surface); box-shadow: var(--sh-shadow);
+}
+.term-ctx-menu {
+  border-right: none;
+  background: var(--sh-surface);
+  --el-menu-bg-color: var(--sh-surface);
+  --el-menu-text-color: var(--sh-text);
+  --el-menu-hover-bg-color: var(--sh-surface-hover);
+  --el-menu-active-color: var(--sh-text-strong);
+}
+.term-ctx-menu :deep(.el-menu-item) { height: 32px; line-height: 32px; font-size: 12px; }
+.term-ctx-tip {
+  padding: 5px 10px; font-size: 10px; color: var(--sh-text-muted);
+  border-top: 1px solid var(--sh-border);
+}
 
 .term-floating-pill {
   position: fixed; right: 24px; bottom: 24px; z-index: 1999;
