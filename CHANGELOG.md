@@ -4,6 +4,13 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.37] — 2026-12-30 终端快捷命令侧栏修复
+
+**修复**
+- 快捷命令按钮白底白字、几乎不可见：终端侧栏恒为深色，但 Element Plus 按钮变量沿用全局浅色主题；现为侧栏单独覆盖深色按钮变量与配色，明暗主题下均清晰可读。
+- 快捷命令按钮逐行右偏：Element Plus 的 `.el-button + .el-button { margin-left: 12px }` 在纵向 flex 列表中造成错位，已在侧栏内归零并左对齐。
+- 点击无反应：改为在 WebSocket 可用时直接发送命令内容（避免 Electron 下 `xterm.paste` 未触发 `onData`），终端未就绪时给出明确提示。
+
 ## [1.3.36] — 2026-12-30 EVE-NG 风格两端接口标签、聚合口展示与移除设备配置页
 
 **变更**
