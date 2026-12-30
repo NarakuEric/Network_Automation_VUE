@@ -1,5 +1,5 @@
 <template>
-  <!-- 全局终端窗口：跨页面常驻，最小化后收为右下角悬浮胶囊 -->
+  <!-- 全局 SSH 终端：跨页面常驻，最小化后收为右下角悬浮胶囊 -->
   <div v-if="store.terminal.visible" class="term-mask" @click.self="store.minimizeTerminal()">
     <div class="term-modal" :class="{ fullscreen: store.terminal.fullscreen }">
       <div class="term-header">
@@ -9,14 +9,16 @@
             @click="store.setActiveSession(s.id)">
             <span class="term-tab-dot" />
             <span class="term-tab-name">{{ s.device.name || s.device.ip || s.device.ip_address || s.key }}</span>
-            <el-button text circle size="small" class="term-tab-close" title="关闭会话" @click.stop="closeSession(s.id)"><el-icon><Close /></el-icon></el-button>
+            <el-button text circle size="small" class="term-tab-close" title="关闭会话" @click.stop="closeSession(s.id)">
+              <el-icon><Close /></el-icon>
+            </el-button>
           </div>
         </div>
         <div class="term-header-right">
           <el-button text circle size="small" class="term-icon-btn" :class="{ on: sidebarOpen }" title="快捷命令" @click="toggleSidebar">
             <el-icon :size="15"><Collection /></el-icon>
           </el-button>
-          <el-button text circle size="small" class="term-icon-btn" title="搜索输出" @click="searchOpen = !searchOpen">
+          <el-button text circle size="small" class="term-icon-btn" :class="{ on: searchOpen }" title="搜索输出" @click="searchOpen = !searchOpen">
             <el-icon :size="15"><Search /></el-icon>
           </el-button>
           <el-button text circle size="small" class="term-icon-btn" :class="{ on: settingsOpen }" title="终端设置" @click="settingsOpen = !settingsOpen">
@@ -25,7 +27,8 @@
           <el-button text circle size="small" class="term-icon-btn" title="最小化到胶囊" @click="store.minimizeTerminal()">
             <el-icon :size="15"><Minus /></el-icon>
           </el-button>
-          <el-button text circle size="small" class="term-icon-btn" :title="store.terminal.fullscreen ? '退出全屏' : '全屏'" @click="store.terminal.fullscreen = !store.terminal.fullscreen">
+          <el-button text circle size="small" class="term-icon-btn" :title="store.terminal.fullscreen ? '退出全屏' : '全屏'"
+            @click="store.terminal.fullscreen = !store.terminal.fullscreen">
             <el-icon :size="15"><component :is="store.terminal.fullscreen ? 'Aim' : 'FullScreen'" /></el-icon>
           </el-button>
           <el-button text circle size="small" class="term-icon-btn danger" title="关闭全部终端" @click="store.closeTerminal()">
@@ -71,10 +74,17 @@
             <span>快捷命令</span>
             <el-button text size="small" @click="loadCommands(true)">刷新</el-button>
           </div>
+          <div class="term-sidebar-status">
+            <el-tag :type="activeReady ? 'success' : 'warning'" size="small" effect="dark">
+              {{ activeReady ? '已连接' : '连接中…' }}
+            </el-tag>
+            <span class="ts-hint">点击立即执行</span>
+          </div>
           <div class="term-sidebar-list">
             <el-empty v-if="!snippets.length" description="暂无适用命令" :image-size="48" />
             <el-button v-for="c in snippets" :key="c.id || c.name" size="small" class="term-snippet"
-              :title="`${c.command}\n${c.description || '点击填入终端，按回车执行'}`" @click.stop="runSnippet(c.command)">
+              :title="`${c.command}\n${c.description || '点击立即执行'}`"
+              @click.stop="runSnippet(c.command)">
               {{ c.name }}
             </el-button>
           </div>
@@ -89,7 +99,9 @@
     <span class="pill-icon"><el-icon :size="14"><Monitor /></el-icon></span>
     <span class="pill-text">SSH · {{ activeDeviceName }}</span>
     <span class="pill-badge">{{ store.terminal.sessions.length }}</span>
-    <el-button text circle size="small" class="pill-close" title="关闭全部终端" @click.stop="store.closeTerminal()"><el-icon><Close /></el-icon></el-button>
+    <el-button text circle size="small" class="pill-close" title="关闭全部终端" @click.stop="store.closeTerminal()">
+      <el-icon><Close /></el-icon>
+    </el-button>
   </div>
 </template>
 
@@ -118,12 +130,13 @@ const ANSI = { red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', blue: '\x
 const DANGER_CMDS = ['reload', 'reboot', 'erase', 'format', 'delete', 'reset saved-configuration', 'undo startup'];
 
 const stageEl = ref(null);
-const sidebarOpen = ref(false);
+const sidebarOpen = ref(true);
 const settingsOpen = ref(false);
 const searchOpen = ref(false);
 const searchText = ref('');
 const allCommands = ref([]);
 const commandsLoaded = ref(false);
+const activeReady = ref(false);
 
 const containers = new Map();
 const instances = new Map();
@@ -135,7 +148,6 @@ const activeDeviceName = computed(() => {
 const snippets = computed(() => {
   const s = store.terminal.sessions.find((x) => x.id === store.terminal.activeId);
   const vendor = String(s?.device?.vendor || '').toLowerCase().trim();
-  // 仅展示已启用且有命令内容的模板
   const usable = allCommands.value.filter((c) => c.enabled !== false && String(c.command || '').trim());
   if (!vendor) return usable;
   const matched = usable.filter((c) => !c.vendor || String(c.vendor).toLowerCase().trim() === vendor);
@@ -166,7 +178,7 @@ function highlightOutput(text) {
   mark(/\b((?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?)\b/g, ANSI.green);
   mark(/\b((?:GigabitEthernet|GE|XGE|TenGigabitEthernet|Te|TwentyFiveGigE|FortyGigabitEthernet|Fo|HundredGigE|Hu|FastEthernet|Fa|Ethernet|Eth|Vlanif|Vlan|Loopback|Lo|Port-channel|Po|Eth-Trunk|Tunnel|Tu|Vbdif|MEth|M-Ethernet|MgmtEth|Cell)[0-9\/\.\-:]*)\b/gi, ANSI.yellow);
   mark(/\b(display|show|configure terminal|configure|interface|ip address|sysname|undo|no|shutdown|quit|exit|save|commit|ping|tracert|traceroute)\b/gi, ANSI.magenta + ANSI.bold);
-  mark(/\b(OSPF|BGP|EIGRP|RIP|IS-IS|ISIS|TCP|UDP|ICMP|VRRP|LACP|STP|RSTP|MSTP|LLDP|SNMP|SSH|Telnet|DHCP|DNS|ARP)\b/gi, ANSI.blue);
+  mark(/\b(OSPF|BGP|EIGRP|RIP|IS-IS|ISIS|TCP|UDP|ICMP|VRRP|LACP|STP|RSTP|MSTP|LLDP|SNMP|SSH|Telnet|DHCP|DNS|ARP)\b/g, ANSI.blue);
   mark(/\b(Error|Failed|Fail|Timeout|Unrecognized|invalid|Incomplete|Ambiguous|deny|denied|ERR|down|DOWN)\b/g, ANSI.red + ANSI.bold);
   return html.replace(/@@T(\d+)@@/g, (_, idx) => tokens[Number(idx)]);
 }
@@ -176,21 +188,57 @@ function setContainer(id, el) {
   else containers.delete(id);
 }
 
+function getActiveInst() {
+  return instances.get(store.terminal.activeId) || Array.from(instances.values())[0] || null;
+}
+function updateReady() {
+  activeReady.value = !!getActiveInst()?.ready;
+}
+
+function instSend(inst, data) {
+  if (!inst || inst.destroyed || !inst.ready || inst.ws?.readyState !== WebSocket.OPEN) return false;
+  try { inst.ws.send(String(data)); return true; } catch { return false; }
+}
+function sendResize(inst, cols, rows) {
+  instSend(inst, JSON.stringify({ type: 'resize', cols: cols || 120, rows: rows || 30 }));
+}
+function flushPending(inst) {
+  if (!inst?.ready) return;
+  while (inst.pending.length) {
+    const cmd = inst.pending.shift();
+    if (!instSend(inst, cmd)) { inst.pending.unshift(cmd); break; }
+  }
+}
+function execCommand(inst, cmd) {
+  const clean = String(cmd || '').trim();
+  if (!clean || !inst || inst.destroyed) return;
+  // 命令先入队：即使 WebSocket 尚未建好，onopen 后也会自动执行，杜绝「第一次打开点不了」
+  inst.pending.push(clean + '\r');
+  flushPending(inst);
+}
+
 function connectWs(inst) {
   if (!inst || inst.destroyed) return;
-  const key = inst.session.key;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  if (inst.ws && (inst.ws.readyState === WebSocket.OPEN || inst.ws.readyState === WebSocket.CONNECTING)) return;
   let url;
   try {
-    url = api.wsUrl(`/ws/ssh/${key}/`);
+    url = api.wsUrl(`/ws/ssh/${encodeURIComponent(inst.session.key)}/`);
   } catch {
-    url = `${proto}://${location.host}/ws/ssh/${key}/`;
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    url = `${proto}://${location.host}/ws/ssh/${encodeURIComponent(inst.session.key)}/`;
   }
   const ws = new WebSocket(url);
   inst.ws = ws;
+  inst.ready = false;
+  updateReady();
+
   ws.onopen = () => {
+    if (inst.destroyed) { ws.close(); return; }
+    inst.ready = true;
     inst.reconnect = 0;
-    ws.send(JSON.stringify({ type: 'resize', cols: inst.term.cols, rows: inst.term.rows }));
+    sendResize(inst, inst.term.cols, inst.term.rows);
+    flushPending(inst);
+    updateReady();
   };
   ws.onmessage = (e) => {
     const text = String(e.data || '');
@@ -198,17 +246,14 @@ function connectWs(inst) {
     inst.term.write(highlightOutput(text));
   };
   ws.onclose = (e) => {
-    if (inst.destroyed) return;
-    if (!store.terminal.visible) {
-      // 最小化期间断线：标记待恢复，重新展开时重建连接
-      inst.needsReconnect = true;
-      return;
-    }
+    inst.ready = false;
+    updateReady();
+    if (inst.destroyed || !store.terminal.visible) return;
     if (inst.authFailed || e.code === 4001 || e.code === 4002 || e.code === 4003) return;
     if (inst.reconnect < 3) {
       inst.reconnect += 1;
       inst.term.write(`\r\n\x1b[33m[网络波动，正在重连... 第 ${inst.reconnect}/3 次]\x1b[0m\r\n`);
-      setTimeout(() => connectWs(inst), 2000);
+      setTimeout(() => connectWs(inst), 1500 * inst.reconnect);
     } else {
       inst.term.write('\r\n\x1b[31m[连接已断开，请重新打开终端]\x1b[0m\r\n');
     }
@@ -233,7 +278,11 @@ function createInstance(session) {
   term.loadAddon(searchAddon);
   term.open(el);
 
-  const inst = { session, term, fitAddon, searchAddon, ws: null, destroyed: false, reconnect: 0, authFailed: false, lineBuffer: '' };
+  const inst = {
+    session, term, fitAddon, searchAddon, ws: null,
+    destroyed: false, ready: false, reconnect: 0,
+    authFailed: false, lineBuffer: '', pending: [],
+  };
   instances.set(session.id, inst);
 
   el.addEventListener('mouseup', () => setTimeout(() => {
@@ -263,9 +312,9 @@ function createInstance(session) {
           await ElMessageBox.confirm(`即将执行高风险命令「${inst.lineBuffer.trim()}」，确定继续吗？`, '危险命令确认', {
             confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning',
           });
-          if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(data);
+          instSend(inst, data);
         } catch {
-          if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send('\x7f'.repeat(inst.lineBuffer.length));
+          instSend(inst, '\x7f'.repeat(inst.lineBuffer.length));
         }
         inst.lineBuffer = '';
         return;
@@ -276,22 +325,23 @@ function createInstance(session) {
     } else if (data.length === 1 && data >= ' ') {
       inst.lineBuffer += data;
     }
-    if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(data);
+    instSend(inst, data);
   });
-  term.onResize(({ cols, rows }) => {
-    if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(JSON.stringify({ type: 'resize', cols, rows }));
-  });
+  term.onResize(({ cols, rows }) => sendResize(inst, cols, rows));
+
   connectWs(inst);
-  setTimeout(() => fit(), 80);
+  setTimeout(() => safeFit(inst), 80);
 }
 
 function disposeInstance(id) {
   const inst = instances.get(id);
   if (!inst) return;
   inst.destroyed = true;
+  inst.ready = false;
   try { inst.ws?.close(); } catch (_) {}
   inst.term.dispose();
   instances.delete(id);
+  updateReady();
 }
 
 function closeSession(id) {
@@ -299,12 +349,36 @@ function closeSession(id) {
   store.closeSession(id);
 }
 
+function safeFit(inst) {
+  try { inst?.fitAddon.fit(); } catch (_) {}
+}
 function fit() {
   nextTick(() => {
-    const inst = instances.get(store.terminal.activeId);
-    try { inst?.fitAddon.fit(); inst?.term.focus(); } catch (_) {}
+    const inst = getActiveInst();
+    safeFit(inst);
+    try { inst?.term.focus(); } catch (_) {}
   });
 }
+
+// 统一同步实例与 DOM / 可见性，flush:'post' 保证容器 ref 已就绪，彻底避免首次打开竞态
+function syncInstances() {
+  if (!store.terminal.visible) {
+    for (const id of Array.from(instances.keys())) disposeInstance(id);
+    return;
+  }
+  for (const [id] of instances) {
+    if (!store.terminal.sessions.some((s) => s.id === id)) disposeInstance(id);
+  }
+  for (const s of store.terminal.sessions) createInstance(s);
+  updateReady();
+  fit();
+}
+watch(() => [store.terminal.visible, store.terminal.sessions.map((s) => s.id).join(',')].join('|'),
+  () => syncInstances(), { flush: 'post' });
+watch(() => store.terminal.activeId, () => { updateReady(); fit(); });
+watch(() => store.terminal.fullscreen, () => fit());
+watch(() => [store.terminal.theme, store.terminal.fontSize], applyAppearance);
+watch(() => store.theme, () => { if (store.terminal.theme === 'auto') applyAppearance(); });
 
 function applyAppearance() {
   for (const inst of instances.values()) {
@@ -315,20 +389,20 @@ function applyAppearance() {
 }
 
 function doSearch(next = false) {
-  const inst = instances.get(store.terminal.activeId);
+  const inst = getActiveInst();
   if (!inst || !searchText.value) return;
   if (next) inst.searchAddon.findNext(searchText.value);
   else inst.searchAddon.findNext(searchText.value);
 }
 function findNext() { doSearch(true); }
 function findPrev() {
-  const inst = instances.get(store.terminal.activeId);
+  const inst = getActiveInst();
   if (inst && searchText.value) inst.searchAddon.findPrevious(searchText.value);
 }
 function clearSearch() {
   searchOpen.value = false;
   searchText.value = '';
-  instances.get(store.terminal.activeId)?.searchAddon.clearDecorations();
+  getActiveInst()?.searchAddon.clearDecorations();
 }
 
 async function loadCommands(force = false) {
@@ -344,53 +418,19 @@ function toggleSidebar() {
   if (sidebarOpen.value) loadCommands();
 }
 async function runSnippet(cmd) {
-  const inst = instances.get(store.terminal.activeId) || Array.from(instances.values())[0];
+  const inst = getActiveInst();
   if (!inst || inst.destroyed) return ElMessage.warning('终端尚未就绪，请稍候重试');
   if (DANGER_CMDS.some((d) => new RegExp(`(?:^|\\s)${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cmd))) {
     try {
-      await ElMessageBox.confirm(`即将填入高风险命令「${cmd}」，确定继续吗？`, '危险命令确认', {
-        confirmButtonText: '确认填入', cancelButtonText: '取消', type: 'warning',
+      await ElMessageBox.confirm(`即将执行高风险命令「${cmd}」，确定继续吗？`, '危险命令确认', {
+        confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning',
       });
     } catch { return; }
   }
-  inst.term.focus();
-  // 直接经 WebSocket 发送，避免 Electron 下 xterm paste 未触发 onData 导致「点了没反应」
-  if (inst.ws?.readyState === WebSocket.OPEN) inst.ws.send(String(cmd));
-  else inst.term.paste(String(cmd));
+  execCommand(inst, cmd);
 }
 
 const onWinResize = () => fit();
-
-watch(() => store.terminal.visible, async (visible) => {
-  await nextTick();
-  if (visible) {
-    for (const s of store.terminal.sessions) {
-      createInstance(s);
-      const inst = instances.get(s.id);
-      if (inst && (inst.needsReconnect || !inst.ws || inst.ws.readyState >= WebSocket.CLOSING)) {
-        inst.needsReconnect = false;
-        inst.reconnect = 0;
-        inst.term.write('\r\n\x1b[33m[恢复连接...]\x1b[0m\r\n');
-        connectWs(inst);
-      }
-    }
-    fit();
-  }
-});
-watch(() => store.terminal.sessions.map((s) => s.id).join(','), async () => {
-  await nextTick();
-  for (const [id, inst] of instances) {
-    if (!store.terminal.sessions.some((s) => s.id === id)) disposeInstance(id);
-  }
-  if (store.terminal.visible) {
-    for (const s of store.terminal.sessions) createInstance(s);
-  }
-});
-watch(() => store.terminal.activeId, () => fit());
-watch(() => store.terminal.fullscreen, () => fit());
-watch(() => [store.terminal.theme, store.terminal.fontSize], applyAppearance);
-watch(() => store.theme, () => { if (store.terminal.theme === 'auto') applyAppearance(); });
-
 onMounted(() => {
   loadCommands();
   window.addEventListener('resize', onWinResize);
@@ -450,7 +490,6 @@ onBeforeUnmount(() => {
 .term-sidebar {
   width: 220px; flex: none; display: flex; flex-direction: column;
   background: #1e293b; border-left: 1px solid #0f172a;
-  /* 终端侧栏恒为深色，覆盖全局 Element Plus 浅色按钮变量，避免白底白字 */
   --el-button-bg-color: #0f172a;
   --el-button-border-color: #334155;
   --el-button-text-color: #e2e8f0;
@@ -468,8 +507,12 @@ onBeforeUnmount(() => {
   padding: 9px 12px; font-size: 12.5px; font-weight: 600; color: #e2e8f0;
   border-bottom: 1px solid #0f172a;
 }
+.term-sidebar-status {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-bottom: 1px solid #0f172a;
+}
+.ts-hint { font-size: 11px; color: #94a3b8; }
 .term-sidebar-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
-/* Element Plus 默认给相邻按钮加 margin-left:12px，在纵向 flex 列表里会导致按钮逐行右偏 */
 .term-sidebar-list :deep(.el-button + .el-button) { margin-left: 0 !important; }
 .term-snippet {
   width: 100%; margin-left: 0 !important;
