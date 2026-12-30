@@ -1,17 +1,17 @@
 {
-  "version": "1.3.31",
-  "buildId": "1.3.31+20261230-0803",
-  "builtAt": "2026-12-30 08:03:05 +08:00",
-  "notes": "**变更**\n- 前端 UI 全面 Element Plus 化：终端标签/图标/快捷命令、拓扑筛选芯片与详情面板关闭、关于弹窗、批量导入 CSV 上传与扫描结果、批量添加进度（el-progress + el-table + el-tag）全部改用 Element Plus 组件；`check-ui-style` 守卫收紧为禁止一切原生按钮/表单/表格控件。\n- 取消手动选择「真实设备 / 模拟器」：新增设备、扫描添加、信息采集时自动按 EVE-NG intel 目录判断来源与类型，列表页仅展示自动识别结果。\n- 更新中心已最新版本时不再显示带边框的禁用按钮，改为与整体风格一致的 Element Plus 状态标签。",
+  "version": "1.3.32",
+  "buildId": "1.3.32+20261230-0812",
+  "builtAt": "2026-12-30 08:12:55 +08:00",
+  "notes": "**变更**\n- 前端 UI 全面 Element Plus 化：终端标签/图标/快捷命令、拓扑筛选芯片与详情面板关闭、关于弹窗、批量导入 CSV 上传与扫描结果、批量添加进度（el-progress + el-table + el-tag）全部改用 Element Plus 组件；`check-ui-style` 守卫收紧为禁止一切原生按钮/表单/表格控件。\n- 取消手动选择「真实设备 / 模拟器」：新增设备、扫描添加、信息采集时自动按 EVE-NG intel 目录判断来源与类型，列表页仅展示自动识别结果。\n- 更新中心已最新版本时不再显示带边框的禁用按钮，改为与整体风格一致的 Element Plus 状态标签。\n\n**实测修复（EVE-NG 真机联调）**\n- 终端连接报 `HostKeys.add() missing 1 required positional argument: 'key'`：Paramiko 4.x 要求 `(hostname, keytype, key)`，已修正并加回归测试。\n- 终端输出行首 `undefined`：ANSI 色表漏了 `cyan`，补齐后高亮不再拼接 undefined。\n- 拓扑「采集异常：Failed to fetch」：拓扑脚本原生 fetch 未带本机 token，改为统一 `apiFetch` 附带 `X-NAOP-T",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.31.exe",
-      "size": 138150487,
-      "sha256": "e146c01a520a0146b249e6916dd78550663f92414f80077d1b9f8b056f7d7636",
-      "sha512": "1cb35b428837024a14ce1ee47392df10cefa5cd9065a07406ea126fa365beac2d01106330ee057604b9414385b7a47f12c99ea53beb0d7d3e40c98448863e318"
+      "fileName": "Network Automation Setup 1.3.32.exe",
+      "size": 138151420,
+      "sha256": "5bfeaf415e4a6730d11391e7567245f063bb2938725b75989760d49e9b46980b",
+      "sha512": "e318e2f97ec2d10bffa517f399b41448c33e21a810dd49c6a5afac1c67341251c61d707224d98c9532a28e66775b1b0bf0b215ca1ebc7a70b1dc4f9bb8aae42b"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "WkYQlsEFi9M46kHqYf62m8Vbu9Z4fA1gfm3nr8mRJ8Jhr56YNV3fTJFwwcjAndrS+YUa0HJM0+DOWN66W+2tAA=="
+  "signature": "sSFrW7h4s7eqZGS7RiykgLAYO6EWlim0x3JgLVubOpzY+PvOWLM9nmzavAytynhMcq9grlat4jZ6Mwku4X1oDg=="
 }
