@@ -63,6 +63,34 @@ def test_debug_and_media_static_disabled():
         pass
 
 
+def test_make_ssh_client_hostkey_policy_paramiko4():
+    """Paramiko 4.x HostKeys.add 需要 (hostname, keytype, key)，防止 TOFU 写入时报 TypeError。"""
+    from app_network_automation.utils import _TrustOnFirstUsePolicy, make_ssh_client
+    from paramiko.hostkeys import HostKeys
+    from pathlib import Path
+    import tempfile
+
+    class FakeKey:
+        def get_name(self):
+            return 'ssh-ed25519'
+
+        def get_fingerprint(self):
+            return b'\x01' * 16
+
+        def get_base64(self):
+            return 'AAAAC3NzaC1lZDI1NTE5AAAAIA=='
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'known_hosts'
+        policy = _TrustOnFirstUsePolicy(HostKeys(), path)
+        policy.missing_host_key(None, '192.0.2.1', FakeKey())
+        assert path.exists()
+        assert '192.0.2.1 ssh-ed25519' in path.read_text(encoding='utf-8')
+    client = make_ssh_client()
+    assert client is not None
+    client.close()
+
+
 def test_dangerous_and_readonly_command_classification():
     assert is_dangerous_command('reload')
     assert is_dangerous_command('write erase')

@@ -95,13 +95,14 @@ class _TrustOnFirstUsePolicy(paramiko.MissingHostKeyPolicy):
         self.path = path
 
     def missing_host_key(self, client, hostname, key):
-        self.host_keys.add(hostname, key)
+        # Paramiko 4.x 起 HostKeys.add 需要 (hostname, keytype, key)
+        self.host_keys.add(hostname, key.get_name(), key)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.host_keys.save(str(self.path))
         except OSError as e:
             logger.warning('保存 known_hosts 失败: %s', e)
-        logger.info('已记录新主机密钥指纹 %s: %s', hostname, key.get_fingerlogger.info().hex())
+        logger.info('已记录新主机密钥指纹 %s: %s', hostname, key.get_fingerprint().hex())
 
 
 def make_ssh_client():
@@ -2357,7 +2358,7 @@ def invalidate_topology_cache():
 
 
 def _device_status(d):
-    from .views import _compute_device_status
+    from .views.common import _compute_device_status
     status, _ = _compute_device_status(d)
     return status
 

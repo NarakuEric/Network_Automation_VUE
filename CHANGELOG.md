@@ -11,6 +11,12 @@
 - 取消手动选择「真实设备 / 模拟器」：新增设备、扫描添加、信息采集时自动按 EVE-NG intel 目录判断来源与类型，列表页仅展示自动识别结果。
 - 更新中心已最新版本时不再显示带边框的禁用按钮，改为与整体风格一致的 Element Plus 状态标签。
 
+**实测修复（EVE-NG 真机联调）**
+- 终端连接报 `HostKeys.add() missing 1 required positional argument: 'key'`：Paramiko 4.x 要求 `(hostname, keytype, key)`，已修正并加回归测试。
+- 终端输出行首 `undefined`：ANSI 色表漏了 `cyan`，补齐后高亮不再拼接 undefined。
+- 拓扑「采集异常：Failed to fetch」：拓扑脚本原生 fetch 未带本机 token，改为统一 `apiFetch` 附带 `X-NAOP-Token` 并展示 HTTP 错误；同时修复 `_device_status` 从 views 包导入 `_compute_device_status` 的 ImportError。
+- 使用用户提供的 EVE-NG 账号实测：Juniper vMX / Cisco IOSv / IOSv-L2 的 SSH 终端、设备信息采集、LLDP 拓扑（3 节点 2 链路）全部通过。
+
 ## [1.3.30] — 2026-12-30 更新中心改版、密钥迁移修复、模拟器分类与设备列表对齐旧版
 
 **修复**

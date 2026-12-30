@@ -114,7 +114,7 @@ const THEMES = {
   nord: { label: 'Nord', bg: '#2e3440', fg: '#d8dee9', cursor: '#d8dee9', selection: '#4c566a', red: '#bf616a', green: '#a3be8c', yellow: '#ebcb8b', blue: '#81a1c1', magenta: '#b48ead', cyan: '#8fbcbb' },
   github: { label: 'GitHub Light', bg: '#ffffff', fg: '#24292e', cursor: '#24292e', selection: '#0366d625', red: '#d73a49', green: '#28a745', yellow: '#b08800', blue: '#0366d6', magenta: '#6f42c1', cyan: '#005cc5' },
 };
-const ANSI = { red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', blue: '\x1b[34m', magenta: '\x1b[35m', bold: '\x1b[1m', reset: '\x1b[0m' };
+const ANSI = { red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', blue: '\x1b[34m', magenta: '\x1b[35m', cyan: '\x1b[36m', bold: '\x1b[1m', reset: '\x1b[0m' };
 const DANGER_CMDS = ['reload', 'reboot', 'erase', 'format', 'delete', 'reset saved-configuration', 'undo startup'];
 
 const stageEl = ref(null);

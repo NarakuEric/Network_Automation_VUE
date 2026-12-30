@@ -2,6 +2,19 @@ import * as d3 from 'd3';
 
 /** 由旧版 D3 拓扑脚本移植，保留分层布局、设备图标、链路利用率、框选与右键交互。 */
 const API_BASE = window.naop?.apiBase || '';
+const API_TOKEN = window.naop?.apiToken || '';
+
+async function apiFetch(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (API_TOKEN) headers['X-NAOP-Token'] = API_TOKEN;
+  const res = await fetch(url, { ...options, headers });
+  if (!res.ok) {
+    let detail = '';
+    try { detail = (await res.json()).error || ''; } catch (e) { /* ignore */ }
+    throw new Error(`HTTP ${res.status}${detail ? '：' + detail : ''}`);
+  }
+  return res;
+}
 
 export function initTopology(options = {}) {
   const onSubnets = options.onSubnets || (() => {});
@@ -233,7 +246,7 @@ export function initTopology(options = {}) {
       if (refreshStatus) params.push('refresh_status=1');
       const qs = params.length ? ('?' + params.join('&')) : '';
 
-      const res = await fetch(API_BASE + '/api/lldp/topology/' + qs);
+      const res = await apiFetch(API_BASE + '/api/lldp/topology/' + qs);
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || '加载失败');
 
@@ -243,7 +256,7 @@ export function initTopology(options = {}) {
 
       if (newNodes.length === 0) {
         try {
-          const dRes = await fetch(API_BASE + '/api/devices/?fast=1');
+          const dRes = await apiFetch(API_BASE + '/api/devices/?fast=1');
           const dJson = await dRes.json();
           const deviceCount = (dJson.devices || []).length;
 
@@ -280,7 +293,7 @@ export function initTopology(options = {}) {
 
   async function syncDeviceInfo() {
     try {
-      const res = await fetch(API_BASE + '/api/devices/');
+      const res = await apiFetch(API_BASE + '/api/devices/');
       const json = await res.json();
       if (!json.ok || !Array.isArray(json.devices)) return false;
 
@@ -1029,7 +1042,7 @@ export function initTopology(options = {}) {
     }
     bodyEl.innerHTML = '<div style="padding:40px;text-align:center;color:#94a3b8;">正在加载…</div>';
     try {
-      const res = await fetch(API_BASE + `/api/devices/${deviceId}/detail/`);
+      const res = await apiFetch(API_BASE + `/api/devices/${deviceId}/detail/`);
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || '加载失败');
       renderDetailCard(el, json);
@@ -1365,7 +1378,7 @@ export function initTopology(options = {}) {
     function updateProgress() { const sec = Math.floor((Date.now() - startedAt) / 1000); setSub(`正在通过 SSH 探测全网设备连通性，已耗时 ${sec} 秒…`, 'loading'); }
     progressTimer = setInterval(updateProgress, 1000); updateProgress();
     try {
-      const startRes = await fetch(API_BASE + '/api/lldp/topology/?force=1');
+      const startRes = await apiFetch(API_BASE + '/api/lldp/topology/?force=1');
       const startJson = await startRes.json();
       if (!startJson.ok || !startJson.task_id) { setSub('启动采集失败：' + (startJson.error || '未知错误'), 'error'); return { ok: false }; }
       const taskId = startJson.task_id;
@@ -1374,7 +1387,7 @@ export function initTopology(options = {}) {
       while (true) {
         if (_destroyed) return { ok: false };
         await new Promise(r => setTimeout(r, 1500));
-        const statusRes = await fetch(API_BASE + '/api/lldp/topology/status/?task_id=' + encodeURIComponent(taskId));
+        const statusRes = await apiFetch(API_BASE + '/api/lldp/topology/status/?task_id=' + encodeURIComponent(taskId));
         const statusJson = await statusRes.json();
         if (!statusJson.ok) { setSub('查询任务失败：' + (statusJson.error || '未知错误'), 'error'); return { ok: false }; }
         if (statusJson.status === 'running') continue;
@@ -1484,7 +1497,7 @@ export function initTopology(options = {}) {
   async function pollTopoStatus() {
     if (document.hidden || !topoNodes || topoNodes.length === 0) return;
     try {
-      const res = await fetch(API_BASE + '/api/devices/?fast=1');
+      const res = await apiFetch(API_BASE + '/api/devices/?fast=1');
       const data = await res.json();
       if (!data.ok) return;
       const statusMap = new Map(data.devices.map(d => [d.ip, d.status]));
