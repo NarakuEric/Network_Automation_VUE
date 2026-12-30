@@ -1,17 +1,17 @@
 {
-  "version": "1.3.37",
-  "buildId": "1.3.37+20261230-2102",
-  "builtAt": "2026-12-30 21:02:40 +08:00",
-  "notes": "**修复**\n- 快捷命令按钮白底白字、几乎不可见：终端侧栏恒为深色，但 Element Plus 按钮变量沿用全局浅色主题；现为侧栏单独覆盖深色按钮变量与配色，明暗主题下均清晰可读。\n- 快捷命令按钮逐行右偏：Element Plus 的 `.el-button + .el-button { margin-left: 12px }` 在纵向 flex 列表中造成错位，已在侧栏内归零并左对齐。\n- 点击无反应：改为在 WebSocket 可用时直接发送命令内容（避免 Electron 下 `xterm.paste` 未触发 `onData`），终端未就绪时给出明确提示。",
+  "version": "1.3.38",
+  "buildId": "1.3.38+20261230-2132",
+  "builtAt": "2026-12-30 21:32:04 +08:00",
+  "notes": "**重构**\n- 终端实例与 WebSocket 生命周期统一由 `syncInstances()`（flush: 'post'）管理：打开/关闭/最小化/切换会话不再依赖 `nextTick` 竞态，首次打开即建立实例与连接。\n- 快捷命令改为**点击立即执行**（发送 `命令 + \\r`），并引入每会话待发命令队列 `pending`：即使点击发生在 WebSocket 建好之前，也会在 `onopen` 后自动执行，彻底解决「第一次打开点不了、必须关掉重开」的问题。\n- 侧栏默认展开，增加连接状态标签与「点击立即执行」提示；保持深色配色与整齐对齐，明暗主题均清晰可用。\n- 危险命令二次确认、搜索、主题/字号设置、多标签与断线重连均保留并适配新生命周期。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.37.exe",
-      "size": 138156423,
-      "sha256": "02829f2fc92ed4c892b947956d58d0b3f1b45c5874231e1c0d72665ee3986771",
-      "sha512": "1f4bb4bb7c3b1e348e293584a85d219d39eb5f18b9031a1d818787783ea6efade2ce1451821daeb8ddb63ecc523e21f85432cfa851f488950eb02aaabdf4cbd9"
+      "fileName": "Network Automation Setup 1.3.38.exe",
+      "size": 138156769,
+      "sha256": "f9f49d1503d7aa5cdce3a29c77efda96445081262a7027c8c55760b195f3c29a",
+      "sha512": "216be0c0034aa229bcfbb6042216e817913d5a381669c5dd49fa8f00f6896176951e399108bb22dc8b31448d44a89eedad88e2b8c51f69d8ddb7ac795f7c8818"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "sgGtwNS6Z08coHSHS/7vMGzEddYoI11N8MCkf2Oqhml6jkiOhZrLFmjK7CxK7rFTK1YvqNG/qy+AB9CS1uktAA=="
+  "signature": "r37MuJqEhIdf4Loum2XaOShDQIR757vC7XXM8oGMpGnx/CaQv4qHHyH12azb4tpquexs3Lvt/cq7N6uMUjqFDg=="
 }
