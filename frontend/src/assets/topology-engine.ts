@@ -1,37 +1,56 @@
 import * as d3 from 'd3';
+import { api } from '@/api';
+import type { TopologyNode, TopologyLink, TopologyData } from '@/types';
 
-/** 由旧版 D3 拓扑脚本移植，保留分层布局、设备图标、链路利用率、框选与右键交互。 */
 const API_BASE = window.naop?.apiBase || '';
-const API_TOKEN = window.naop?.apiToken || '';
 
-async function apiFetch(url, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  if (API_TOKEN) headers['X-NAOP-Token'] = API_TOKEN;
-  const res = await fetch(url, { ...options, headers });
-  if (!res.ok) {
-    let detail = '';
-    try { detail = (await res.json()).error || ''; } catch (e) { /* ignore */ }
-    throw new Error(`HTTP ${res.status}${detail ? '：' + detail : ''}`);
-  }
-  return res;
+export interface TopoContextItem {
+  label: string;
+  action?: () => void;
 }
 
-export function initTopology(options = {}) {
+export interface TopoNodePanelPayload {
+  node: TopologyNode;
+  plainNeighbors: any[];
+  aggGroups: any[];
+}
+
+export interface TopoOptions {
+  onSubnets?: (list: string[]) => void;
+  onOpenTerminal?: (device: any) => void;
+  onSearchText?: (text: string) => void;
+  onLoading?: (kind: 'fetch' | 'refresh', active: boolean) => void;
+  onLabelsChange?: (visible: boolean) => void;
+  onNodePanel?: (payload: TopoNodePanelPayload) => void;
+  onLinkPanel?: (payload: { link: TopologyLink; source: TopologyNode; target: TopologyNode }) => void;
+  onDetailCard?: (deviceId: number | string) => void;
+  onCloseDetailCard?: () => void;
+  onClosePanel?: () => void;
+  onContextMenu?: (payload: { x: number; y: number; items: (TopoContextItem | '-')[] }) => void;
+  onCloseContextMenu?: () => void;
+}
+
+/** 拓扑引擎：分层布局、设备图标、链路利用率、标签避让、聚合展示、框选与数据轮询。 */
+export function initTopology(options: TopoOptions = {}) {
   const onSubnets = options.onSubnets || (() => {});
   const onOpenTerminal = options.onOpenTerminal || (() => {});
   const onSearchText = options.onSearchText || (() => {});
   const onLoading = options.onLoading || (() => {});
+  const onLabelsChange = options.onLabelsChange || (() => {});
+  const onNodePanel = options.onNodePanel || (() => {});
+  const onLinkPanel = options.onLinkPanel || (() => {});
+  const onDetailCard = options.onDetailCard || (() => {});
+  const onCloseDetailCard = options.onCloseDetailCard || (() => {});
+  const onClosePanel = options.onClosePanel || (() => {});
+  const onContextMenu = options.onContextMenu || (() => {});
+  const onCloseContextMenu = options.onCloseContextMenu || (() => {});
 
   const stage = document.getElementById('topoStage');
   if (!stage) return null;
 
   const svgEl = document.getElementById('topoSvg');
   const subEl = document.getElementById('topoSub');
-  const panel = document.getElementById('topoPanel');
-  const panelTitle = document.getElementById('topoPanelTitle');
-  const panelBody = document.getElementById('topoPanelBody');
   const boxSelEl = document.getElementById('topoBoxSelect');
-  const ctxEl = document.getElementById('topoContext');
 
   const ICONS = {
     router: stage.dataset.iconRouter,
@@ -149,7 +168,7 @@ export function initTopology(options = {}) {
     return 'util-low';
   }
 
-  function setSub(text, type) {
+  function setSub(text, type = '') {
     if (!subEl) return;
 
     if (!text) {
@@ -176,7 +195,7 @@ export function initTopology(options = {}) {
     if (type) subEl.classList.add('is-' + type);
   }
 
-  function setLoadedHint(nodeCount, linkCount, applied, fromCache, cacheAgeMs) {
+  function setLoadedHint(nodeCount, linkCount, applied, fromCache, cacheAgeMs = 0) {
     if (fromCache) {
       const ageMin = Math.max(0, Math.round((cacheAgeMs || 0) / 60000));
       const ageText = ageMin <= 0 ? '刚刚' : `${ageMin} 分钟前`;
@@ -241,14 +260,14 @@ export function initTopology(options = {}) {
     } catch (e) { }
   }
 
-  async function loadData(force, refreshStatus) {
+  async function loadData(force, refreshStatus = false) {
     try {
       const params = [];
       if (force) params.push('force=1');
       if (refreshStatus) params.push('refresh_status=1');
       const qs = params.length ? ('?' + params.join('&')) : '';
 
-      const res = await apiFetch(API_BASE + '/api/lldp/topology/' + qs);
+      const res = await api.fetch(API_BASE + '/api/lldp/topology/' + qs);
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || '加载失败');
 
@@ -258,7 +277,7 @@ export function initTopology(options = {}) {
 
       if (newNodes.length === 0) {
         try {
-          const dRes = await apiFetch(API_BASE + '/api/devices/?fast=1');
+          const dRes = await api.fetch(API_BASE + '/api/devices/?fast=1');
           const dJson = await dRes.json();
           const deviceCount = (dJson.devices || []).length;
 
@@ -295,7 +314,7 @@ export function initTopology(options = {}) {
 
   async function syncDeviceInfo() {
     try {
-      const res = await apiFetch(API_BASE + '/api/devices/');
+      const res = await api.fetch(API_BASE + '/api/devices/');
       const json = await res.json();
       if (!json.ok || !Array.isArray(json.devices)) return false;
 
@@ -439,8 +458,8 @@ export function initTopology(options = {}) {
     nodes.forEach(n => { n.x = level.get(n.id) * LEVEL_GAP; });
 
     function assignY(id, topBound) {
-      const w = subtreeWidth.get(id);
-      const node = nodeMap.get(id);
+      const w = Number(subtreeWidth.get(id) || 0);
+      const node = nodeMap.get(id) as any;
       node.y = topBound + w / 2;
       let cursor = topBound;
       (children.get(id) || []).forEach(k => {
@@ -709,9 +728,9 @@ export function initTopology(options = {}) {
     const elLags = document.getElementById('statLags');
     const elMix = document.getElementById('statMix');
 
-    if (elNodes) elNodes.textContent = nodes.length;
-    if (elLinks) elLinks.textContent = rawLinks.length;
-    if (elLags) elLags.textContent = lagSet.size;
+    if (elNodes) elNodes.textContent = String(nodes.length);
+    if (elLinks) elLinks.textContent = String(rawLinks.length);
+    if (elLags) elLags.textContent = String(lagSet.size);
     if (elMix) {
       elMix.innerHTML = `<span style="color:#16a34a">●</span> ${online} <span style="color:#d97706">●</span> ${alarm} <span style="color:#dc2626">●</span> ${offline}`;
     }
@@ -719,9 +738,9 @@ export function initTopology(options = {}) {
     const cOn = document.getElementById('chipCountOnline');
     const cAl = document.getElementById('chipCountAlarm');
     const cOff = document.getElementById('chipCountOffline');
-    if (cOn) cOn.textContent = online;
-    if (cAl) cAl.textContent = alarm;
-    if (cOff) cOff.textContent = offline;
+    if (cOn) cOn.textContent = String(online);
+    if (cAl) cAl.textContent = String(alarm);
+    if (cOff) cOff.textContent = String(offline);
   }
 
   function applySearch() {
@@ -754,7 +773,7 @@ export function initTopology(options = {}) {
   }
 
   function initSubnetFilter() {
-    const subnets = new Set();
+    const subnets = new Set<string>();
     topoNodes.forEach(n => {
       const ip = n.ip || '', parts = ip.split('.');
       if (parts.length === 4) subnets.add(`${parts[0]}.${parts[1]}.${parts[2]}.0/24`);
@@ -917,7 +936,7 @@ export function initTopology(options = {}) {
     const neighborMap = buildNeighborMap(mergedLinks);
 
     node
-      .on('mouseenter', function (e, d) {
+      .on('mouseenter', function (this: any, e: any, d: any) {
         if (boxSelected.size > 0) return;
         const related = new Set(neighborMap.get(d.id) || []);
         related.add(d.id);
@@ -930,7 +949,7 @@ export function initTopology(options = {}) {
         link.classed('dimmed', false).classed('highlighted', false);
       });
 
-    node.on('click', function (e, d) {
+    node.on('click', function (this: any, e: any, d: any) {
       e.stopPropagation();
       if (_justDragged) return;
       if (e.shiftKey) {
@@ -943,25 +962,25 @@ export function initTopology(options = {}) {
       openPanel(d, topoNodes, topoLinks);
     });
 
-    node.on('dblclick', function (e, d) {
+    node.on('dblclick', function (this: any, e: any, d: any) {
       e.stopPropagation();
       if (_justDragged) return;
       openDetailCard(d.id);
     });
 
     linkHit
-      .on('mouseenter', function (e, d) {
+      .on('mouseenter', function (this: any, e: any, d: any) {
         link.filter(l => l === d).classed('hovered', true); d3.select(this).classed('hovered', true);
       })
-      .on('mouseleave', function (e, d) {
+      .on('mouseleave', function (this: any, e: any, d: any) {
         link.filter(l => l === d).classed('hovered', false); d3.select(this).classed('hovered', false);
       })
-      .on('click', function (e, d) {
+      .on('click', function (this: any, e: any, d: any) {
         e.stopPropagation();
         node.classed('selected', false); link.classed('selected', l => l === d); linkHit.classed('selected', h => h === d);
         openLinkPanel(d, nodeMap);
       })
-      .on('contextmenu', function (e, d) {
+      .on('contextmenu', function (this: any, e: any, d: any) {
         e.preventDefault(); e.stopPropagation(); openLinkContextMenu(e, d);
       });
 
@@ -979,7 +998,7 @@ export function initTopology(options = {}) {
     let dragMoves = [];
 
     node.call(d3.drag()
-      .on('start', function (e, d) {
+      .on('start', function (this: any, e: any, d: any) {
         if (e.sourceEvent) e.sourceEvent.stopPropagation();
         d3.select(this).classed('dragging', true);
         if (boxSelected.has(d.id)) {
@@ -990,7 +1009,7 @@ export function initTopology(options = {}) {
           dragMoves = [{ node: d, fromX: d.fx, fromY: d.fy }];
         }
       })
-      .on('drag', function (e, d) {
+      .on('drag', function (this: any, e: any, d: any) {
         const nx = snap(e.x), ny = snap(e.y);
         const dx = nx - dragStartPos.x, dy = ny - dragStartPos.y;
         const movingIds = new Set(dragMoves.map(m => m.node.id));
@@ -1013,7 +1032,7 @@ export function initTopology(options = {}) {
         renderLinkLabels();
         renderBundleBadges();
       })
-      .on('end', function (e, d) {
+      .on('end', function (this: any, e: any, d: any) {
         d3.select(this).classed('dragging', false);
         savePositions(dragMoves.map(m => m.node));
         _justDragged = true; setTimeout(() => { _justDragged = false; }, 100);
@@ -1021,8 +1040,8 @@ export function initTopology(options = {}) {
       })
     );
 
-    node.on('contextmenu', function (e, d) { e.preventDefault(); e.stopPropagation(); openNodeContextMenu(e, d); });
-    svg.on('contextmenu', function (e) { e.preventDefault(); openStageContextMenu(e); });
+    node.on('contextmenu', function (this: any, e: any, d: any) { e.preventDefault(); e.stopPropagation(); openNodeContextMenu(e, d); });
+    svg.on('contextmenu', function (this: any, e: any) { e.preventDefault(); openStageContextMenu(e); });
 
     initSubnetFilter();
     applySearch();
@@ -1054,7 +1073,7 @@ export function initTopology(options = {}) {
     svg.transition().duration(500).call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
   }
 
-  function ensureFitOnce(retries) {
+  function ensureFitOnce(retries = 0) {
     retries = retries == null ? 20 : retries;
     const w = svgEl.clientWidth, h = svgEl.clientHeight;
     if (!w || !h) { if (retries > 0) setTimeout(() => ensureFitOnce(retries - 1), 100); return; }
@@ -1069,11 +1088,9 @@ export function initTopology(options = {}) {
 
   function openPanel(nodeData, nodes, links) {
     const nodeMap = new Map(nodes.map(n => [n.id, n]));
-    const deviceNeighbors = DATA.device_neighbors || {};
-    const entries = deviceNeighbors[nodeData.id] || [];
+    const entries = (DATA.device_neighbors || {})[nodeData.id] || [];
     const plainNeighbors = [];
     const aggGroups = new Map();
-
     entries.forEach(e => {
       const agg = e.aggregation || {};
       const other = nodeMap.get(e.peer_ip) || { id: e.peer_ip, name: e.peer_name };
@@ -1085,312 +1102,19 @@ export function initTopology(options = {}) {
         plainNeighbors.push({ other, local: e.local_port, remote: e.remote_port });
       }
     });
-
-    const aggList = Array.from(aggGroups.values());
-    const [sText, sCls] = STATUS_MAP[nodeData.status] || ['未知', 'warn'];
-
-    panelTitle.textContent = nodeData.name;
-    panelBody.innerHTML = `
-      <div class="panel-device">
-        <img src="${ICONS[nodeData.type] || defaultIcon}" alt="">
-        <div><div class="pd-name">${esc(nodeData.name)}</div><div class="pd-sub">${esc(nodeData.vendor)} · ${esc(nodeData.model)}</div></div>
-      </div>
-      <dl class="panel-field">
-        <dt>管理 IP</dt><dd class="mono">${esc(nodeData.ip)}</dd>
-        <dt>类型</dt><dd>${esc(TYPE_LABEL[nodeData.type] || nodeData.type)}</dd>
-        <dt>厂商</dt><dd>${esc(nodeData.vendor)}</dd>
-        <dt>型号</dt><dd>${esc(nodeData.model)}</dd>
-        <dt>状态</dt><dd><span class="badge ${sCls}">${sText}</span></dd>
-      </dl>
-      <div class="panel-neighbors-title">LLDP邻居 (${plainNeighbors.length})</div>
-      <div class="panel-neighbors">
-        ${plainNeighbors.length === 0 ? '<div style="color:#9ca3af;font-size:12.5px;">无邻居</div>' : plainNeighbors.map(nb => `
-          <div class="panel-neighbor" data-id="${esc(nb.other ? nb.other.id : '')}">
-            <div class="pn-name">${esc(nb.other ? nb.other.name : '未知设备')}</div>
-            <div class="pn-ports">${esc(prettyPort(nb.local))} ↔ ${esc(prettyPort(nb.remote))}</div>
-          </div>`).join('')}
-      </div>
-      ${aggList.length > 0 ? `
-        <div class="panel-neighbors-title" style="margin-top:16px;">聚合端口 (${aggList.length})</div>
-        <div class="panel-neighbors">
-          ${aggList.map(g => `
-            <div class="panel-neighbor panel-neighbor-lag" data-id="${esc(g.other ? g.other.id : '')}">
-              <div class="pn-name"><span class="lag-badge">${esc(g.group)}</span> ${esc(g.other ? g.other.name : '未知设备')}</div>
-              <div class="pn-ports">${g.ports.map(p => `${esc(prettyPort(p.local))} ↔ ${esc(prettyPort(p.remote))}`).join(' · ')}</div>
-            </div>`).join('')}
-        </div>` : ''}
-    `;
-
-    panelBody.querySelectorAll('.panel-neighbor').forEach(el => {
-      el.addEventListener('click', () => {
-        const id = el.dataset.id;
-        if (!id) return;
-        const target = topoNodes.find(n => n.id === id);
-        if (!target) return;
-        nodeLayer.selectAll('.topo-node').classed('selected', n => n.id === id);
-        focusNode(target); openPanel(target, topoNodes, topoLinks);
-      });
-    });
-    panel.style.setProperty('display', 'flex', 'important');
+    onNodePanel({ node: nodeData, plainNeighbors, aggGroups: Array.from(aggGroups.values()) });
   }
 
-  function ensureDetailCard() {
-    let el = document.getElementById('topoDetailModal');
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'topoDetailModal';
-    el.className = 'topo-detail-modal';
-    el.innerHTML = `
-      <div class="topo-detail-box">
-        <div class="topo-detail-head">
-          <img id="topoDetailIcon" src="" alt="">
-          <div class="topo-detail-head-info"><h3 id="topoDetailTitle">—</h3><div class="sub" id="topoDetailSub">—</div></div>
-          <button class="el-button el-button--small is-circle close-btn" id="topoDetailClose" title="关闭">×</button>
-        </div>
-        <div class="topo-detail-body" id="topoDetailBody"><div style="padding:40px;text-align:center;color:#94a3b8;">正在加载…</div></div>
-      </div>`;
-    document.body.appendChild(el);
-    el.addEventListener('click', e => { if (e.target === el) closeDetailCard(); });
-    el.querySelector('#topoDetailClose').addEventListener('click', closeDetailCard);
-    return el;
-  }
-
-  function closeDetailCard() { const el = document.getElementById('topoDetailModal'); if (el) el.classList.remove('show'); }
-
-  async function openDetailCard(deviceId) {
-    const el = ensureDetailCard();
-    el.classList.add('show');
-    const iconEl = el.querySelector('#topoDetailIcon'), titleEl = el.querySelector('#topoDetailTitle'), subEl_ = el.querySelector('#topoDetailSub'), bodyEl = el.querySelector('#topoDetailBody');
-    const cached = topoNodes.find(n => n.id === deviceId);
-    if (cached) {
-      iconEl.src = ICONS[cached.type] || defaultIcon; titleEl.textContent = cached.name; subEl_.textContent = `${cached.ip || ''} · ${cached.vendor || ''} ${cached.model || ''}`;
-    }
-    bodyEl.innerHTML = '<div style="padding:40px;text-align:center;color:#94a3b8;">正在加载…</div>';
-    try {
-      const res = await apiFetch(API_BASE + `/api/devices/${deviceId}/detail/`);
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || '加载失败');
-      renderDetailCard(el, json);
-    } catch (e) {
-      bodyEl.innerHTML = `<div style="padding:40px;text-align:center;color:#dc2626;">加载失败：${esc(e.message)}</div>`;
-    }
-  }
-
-  function statusBadge(status) {
-    const map = { online: ['在线', 'ok'], alarm: ['告警', 'warn'], offline: ['离线', 'err'] };
-    const [label, cls] = map[status] || ['未知', 'muted'];
-    return `<span class="td-badge ${cls}"><i></i>${label}</span>`;
-  }
-
-  function renderDetailCard(el, data) {
-    const d = data.device, m = data.metrics;
-    const ps = data.portStats || { total: (data.ports || []).length, up: 0, down: 0 };
-    el.querySelector('#topoDetailIcon').src = ICONS[d.type] || defaultIcon;
-    el.querySelector('#topoDetailTitle').textContent = d.name;
-    el.querySelector('#topoDetailSub').textContent = `${d.ip || ''} · ${d.vendor || '—'} ${d.model || ''}`;
-
-    function metricCard(label, value, unit, warnAt, errAt) {
-      if (value == null || value === '') return `<div class="td-metric"><div class="td-metric-label">${label}</div><div class="td-metric-val">—</div></div>`;
-      const v = Number(value);
-      let cls = '';
-      if (errAt && v >= errAt) cls = 'err'; else if (warnAt && v >= warnAt) cls = 'warn';
-      return `<div class="td-metric ${cls}"><div class="td-metric-label">${label}</div><div class="td-metric-val">${v}<small>${unit}</small></div><div class="td-metric-bar"><i style="width:${Math.min(100, Math.max(0, v))}%"></i></div></div>`;
-    }
-    function hwState(label, value) {
-      const ok = value && value !== 'err' && value !== 'normal' ? value : (value === 'err' ? '异常' : (value ? '正常' : '—'));
-      const cls = value === 'err' ? 'err' : (value ? 'ok' : 'muted');
-      return `<div class="td-hw"><span>${label}</span><b class="${cls}">${esc(ok)}</b></div>`;
-    }
-
-    const portsHtml = data.ports && data.ports.length > 0 ? data.ports.map(p => `
-      <div class="td-row">
-        <span class="td-row-name" title="${esc(p.name)}">${esc(p.name)}</span>
-        <span class="td-chip ${p.status === 'up' ? 'ok' : p.status === 'down' ? 'err' : ''}">${esc(p.statusLabel || p.status || '未知')}</span>
-        ${p.portType ? `<span class="td-chip">${esc(p.portType)}</span>` : ''}
-        ${p.speed ? `<span class="td-chip">${esc(p.speed)}</span>` : ''}
-        <span class="td-row-extra">${p.peerDeviceName ? '→ ' + esc(p.peerDeviceName) + (p.peerPort ? ' ' + esc(prettyPort(p.peerPort)) : '') : (p.description ? esc(p.description) : '')}</span>
-      </div>`).join('') : '<div class="td-empty">暂无端口数据</div>';
-
-    const neighborsHtml = data.neighbors && data.neighbors.length > 0 ? data.neighbors.map(n => `
-      <div class="td-row" data-neighbor="${esc(n.peerDeviceId)}">
-        ${statusBadge(n.peerStatus)}
-        <span class="td-row-name" title="${esc(n.peerDeviceName)}">${esc(n.peerDeviceName)}</span>
-        <span class="td-chip">${esc(n.peerDeviceIp)}</span>
-        <span class="td-row-extra mono">${esc(prettyPort(n.localPort))} ↔ ${esc(prettyPort(n.remotePort))}</span>
-      </div>`).join('') : '<div class="td-empty">暂无邻居数据</div>';
-
-    const body = el.querySelector('#topoDetailBody');
-    body.innerHTML = `
-      <div class="td-section">
-        <div class="td-section-head">
-          <span>基本信息</span>
-          <div class="td-actions">
-            <button class="el-button el-button--small td-action" data-act="terminal">打开 SSH 终端</button>
-            <button class="el-button el-button--small td-action" data-act="copy-ip">复制 IP</button>
-          </div>
-        </div>
-        <div class="td-status-line">${statusBadge(d.status)}<span>${esc(d.statusReason || '')}</span></div>
-        <dl class="td-grid">
-          <dt>设备类型</dt><dd>${esc(TYPE_LABEL[d.type] || d.type || '—')}</dd>
-          <dt>管理 IP</dt><dd class="mono">${esc(d.ip)} : ${esc(d.port || 22)}</dd>
-          <dt>厂商</dt><dd>${esc(d.vendor || '—')}</dd>
-          <dt>型号</dt><dd>${esc(d.model || '—')}</dd>
-          <dt>序列号</dt><dd class="mono">${esc(d.serial || '—')}</dd>
-          <dt>系统版本</dt><dd>${esc([d.os, d.version].filter(Boolean).join(' ') || '—')}</dd>
-          <dt>运行时间</dt><dd>${esc(d.uptime || '—')}</dd>
-          <dt>最近心跳</dt><dd class="mono">${esc(d.monitor_updated || '—')}</dd>
-        </dl>
-      </div>
-      <div class="td-section">
-        <div class="td-section-head"><span>当前指标</span><span class="td-sub">超过阈值自动标色</span></div>
-        <div class="td-metrics">${metricCard('CPU', m.cpu, '%', 60, 80)}${metricCard('内存', m.mem, '%', 70, 90)}${metricCard('温度', m.temp, '°C', 55, 70)}</div>
-        <div class="td-hw-row">${hwState('风扇', m.fan)}${hwState('电源', m.power)}</div>
-      </div>
-      <div class="td-section">
-        <div class="td-section-head"><span>端口概览</span><span class="td-sub">共 ${ps.total} 个 · Up ${ps.up} · Down ${ps.down}${ps.other ? ' · 其他 ' + ps.other : ''}${ps.total > (data.ports || []).length ? '（显示前 ' + (data.ports || []).length + ' 个）' : ''}</span></div>
-        <div class="td-list">${portsHtml}</div>
-      </div>
-      <div class="td-section">
-        <div class="td-section-head"><span>LLDP 邻居</span><span class="td-sub">${(data.neighbors || []).length} 台</span></div>
-        <div class="td-list">${neighborsHtml}</div>
-      </div>`;
-
-    body.querySelector('[data-act="copy-ip"]')?.addEventListener('click', () => {
-      navigator.clipboard?.writeText(d.ip || '').then(() => setSub(`已复制 ${d.ip}`, 'success'), () => setSub('复制失败', 'error'));
-    });
-    body.querySelector('[data-act="terminal"]')?.addEventListener('click', () => {
-      closeDetailCard();
-      onOpenTerminal({ id: d.id, ip: d.ip, name: d.name, vendor: d.vendor, type: d.type, port: d.port });
-    });
-    body.querySelectorAll('[data-neighbor]').forEach(row => {
-      row.style.cursor = 'pointer';
-      row.addEventListener('click', () => {
-        const target = topoNodes.find(n => String(n.id) === String(row.dataset.neighbor));
-        if (target) {
-          closeDetailCard();
-          nodeLayer.selectAll('.topo-node').classed('selected', n => n.id === target.id);
-          focusNode(target);
-          openDetailCard(target.id);
-        }
-      });
-    });
-  }
-
-  function utilTone(u) {
-    return (u || 0) >= 80 ? 'err' : (u || 0) >= 50 ? 'warn' : 'ok';
-  }
-
-  function utilText(u, status) {
-    const st = ({ up: 'Up', down: 'Down', admin_down: '管理关闭', unknown: '未知' })[status] || '未知';
-    return `<span class="td-util ${utilTone(u)}">${u != null ? u + '%' : '—'}</span><span class="td-sub">${st}</span>`;
-  }
-
+  function openDetailCard(deviceId) { onDetailCard(deviceId); }
+  function closeDetailCard() { onCloseDetailCard(); }
   function openLinkPanel(linkData, nodeMap) {
-    const s = typeof linkData.source === 'object' ? linkData.source : nodeMap.get(linkData.source);
-    const t = typeof linkData.target === 'object' ? linkData.target : nodeMap.get(linkData.target);
-    if (!s || !t) return;
-    const util = linkData.util || 0;
-    const agg = linkData.aggregation || {};
-    const isBundle = !!linkData._isBundle && linkData._memberCount > 1;
-    const isLagBundle = isBundle && agg.isAggregated;
-    const isMultiPhys = isBundle && !isLagBundle && Array.isArray(linkData._members) && linkData._members.length > 0;
-    const linkKind = agg.isAggregated ? '链路聚合（LAG）' : (isMultiPhys ? '多物理链路' : '单条物理链路');
-    const health = util >= 80 ? ['拥塞', 'err'] : (util >= 50 ? ['高负载', 'warn'] : ['正常', 'ok']);
-
-    let localPortHtml = '', remotePortHtml = '', localUtilHtml = '', remoteUtilHtml = '';
-    if (isMultiPhys) {
-      localPortHtml = linkData._members.map((m, i) => `<div class="td-port-line" title="${esc(prettyPort(m.localPort))}"><span class="td-idx">${i + 1}</span>${esc(prettyPort(m.localPort))}</div>`).join('');
-      remotePortHtml = linkData._members.map((m, i) => `<div class="td-port-line" title="${esc(prettyPort(m.remotePort))}"><span class="td-idx">${i + 1}</span>${esc(prettyPort(m.remotePort))}</div>`).join('');
-      localUtilHtml = linkData._members.map((m, i) => `<div class="td-port-line"><span class="td-idx">${i + 1}</span>${utilText(m.localUtil, m.localStatus)}</div>`).join('');
-      remoteUtilHtml = linkData._members.map((m, i) => `<div class="td-port-line"><span class="td-idx">${i + 1}</span>${utilText(m.remoteUtil, m.remoteStatus)}</div>`).join('');
-    } else {
-      const lp = isLagBundle ? (agg.localGroup || agg.group || 'LAG') : (prettyPort(linkData.localPort) || '—');
-      const rp = isLagBundle ? (agg.remoteGroup || agg.group || 'LAG') : (prettyPort(linkData.remotePort) || '—');
-      const suffix = isLagBundle && linkData._memberCount > 1 ? `<span class="td-sub">（${linkData._memberCount} 成员）</span>` : (linkData.localSpeed ? `<span class="td-sub">${esc(linkData.localSpeed)}</span>` : '');
-      localPortHtml = `<span class="mono" title="${esc(lp)}">${esc(lp)}</span>${suffix}`;
-      const rsuffix = isLagBundle && linkData._memberCount > 1 ? `<span class="td-sub">（${linkData._memberCount} 成员）</span>` : (linkData.remoteSpeed ? `<span class="td-sub">${esc(linkData.remoteSpeed)}</span>` : '');
-      remotePortHtml = `<span class="mono" title="${esc(rp)}">${esc(rp)}</span>${rsuffix}`;
-      const li = linkData.localInUtil != null ? `入 ${linkData.localInUtil}% / 出 ${linkData.localOutUtil}%` : '';
-      const ri = linkData.remoteInUtil != null ? `入 ${linkData.remoteInUtil}% / 出 ${linkData.remoteOutUtil}%` : '';
-      localUtilHtml = `${utilText(linkData.localUtil, linkData.localStatus)}${li ? `<div class="td-sub">${li}</div>` : ''}`;
-      remoteUtilHtml = `${utilText(linkData.remoteUtil, linkData.remoteStatus)}${ri ? `<div class="td-sub">${ri}</div>` : ''}`;
-    }
-
-    let membersHtml = '';
-    if (isBundle && Array.isArray(linkData._members)) {
-      const memberRows = linkData._members.map((m, i) => `
-        <div class="td-row">
-          <span class="td-idx">${i + 1}</span>
-          <span class="td-row-name mono" title="${esc(prettyPort(m.localPort))}">${esc(prettyPort(m.localPort))}</span>
-          <span class="td-sub">↔</span>
-          <span class="td-row-name mono" title="${esc(prettyPort(m.remotePort))}">${esc(prettyPort(m.remotePort))}</span>
-          <span class="td-util ${utilTone(m.util)}">${m.util != null ? m.util + '%' : '—'}</span>
-          ${(m.aggregation || {}).isAggregated ? `<span class="td-chip">${esc(m.aggregation.group || 'LAG')}</span>` : ''}
-        </div>`).join('');
-      membersHtml = `<div class="td-section"><div class="td-section-head"><span>成员链路</span><span class="td-sub">${linkData._memberCount} 条</span></div><div class="td-list td-list-tall">${memberRows}</div></div>`;
-    }
-
-    panelTitle.textContent = isBundle ? '链路束详情' : '链路详情';
-    panelBody.innerHTML = `
-      <div class="td-section">
-        <div class="td-section-head"><span>${esc(linkKind)}</span><span class="td-badge ${health[1]}"><i></i>${health[0]}</span></div>
-        <div class="td-endpoints">
-          <div class="td-endpoint" data-goto="${esc(s.id)}"><img src="${ICONS[s.type] || defaultIcon}" alt=""><div><b>${esc(s.name)}</b><span class="mono">${esc(s.ip)}</span></div></div>
-          <span class="td-arrow">↔</span>
-          <div class="td-endpoint" data-goto="${esc(t.id)}"><img src="${ICONS[t.type] || defaultIcon}" alt=""><div><b>${esc(t.name)}</b><span class="mono">${esc(t.ip)}</span></div></div>
-        </div>
-      </div>
-      <div class="td-section">
-        <div class="td-section-head"><span>两端端口与带宽</span></div>
-        <dl class="td-link-grid">
-          <dt>${esc(s.name)} 端口</dt><dd class="mono">${localPortHtml}</dd>
-          <dt>${esc(s.name)} 利用率</dt><dd>${localUtilHtml}</dd>
-          <dt>${esc(t.name)} 端口</dt><dd class="mono">${remotePortHtml}</dd>
-          <dt>${esc(t.name)} 利用率</dt><dd>${remoteUtilHtml}</dd>
-          <dt>聚合组</dt><dd>${agg.isAggregated ? `<span class="td-chip">${esc(agg.group || 'LAG')}</span>${agg.memberCount > 1 ? `<span class="td-sub">（${agg.memberCount} 成员）</span>` : ''}` : '<span class="td-sub">未聚合</span>'}</dd>
-          <dt>峰值利用率</dt><dd><span class="td-util ${utilTone(util)}">${util}%</span></dd>
-          ${isBundle ? `<dt>物理链路</dt><dd><span class="td-chip">${linkData._memberCount} 条</span></dd>` : ''}
-        </dl>
-      </div>
-      ${membersHtml}
-      <div class="td-actions td-actions-bottom">
-        <button class="el-button el-button--small el-button--primary td-action" data-act="goto-s">查看本端设备</button>
-        <button class="el-button el-button--small td-action" data-act="goto-t">查看对端设备</button>
-        <button class="el-button el-button--small td-action" data-act="copy-ports">复制端口对</button>
-      </div>`;
-
-    const goto = (n) => { nodeLayer.selectAll('.topo-node').classed('selected', d => d.id === n.id); focusNode(n); openPanel(n, topoNodes, topoLinks); };
-    panelBody.querySelectorAll('[data-goto]').forEach(el => el.addEventListener('click', () => {
-      const target = topoNodes.find(n => n.id === el.dataset.goto);
-      if (target) goto(target);
-    }));
-    panelBody.querySelector('[data-act="goto-s"]')?.addEventListener('click', () => goto(s));
-    panelBody.querySelector('[data-act="goto-t"]')?.addEventListener('click', () => goto(t));
-    panelBody.querySelector('[data-act="copy-ports"]')?.addEventListener('click', () => {
-      const txt = isBundle && Array.isArray(linkData._members)
-        ? linkData._members.map(m => `${prettyPort(m.localPort)} ↔ ${prettyPort(m.remotePort)}`).join('\n')
-        : `${prettyPort(linkData.localPort)} ↔ ${prettyPort(linkData.remotePort)}`;
-      navigator.clipboard?.writeText(txt).then(() => setSub('已复制端口对', 'success'), () => setSub('复制失败', 'error'));
-    });
-    panel.style.setProperty('display', 'flex', 'important');
+    const sid = typeof linkData.source === 'object' ? linkData.source.id : linkData.source;
+    const tid = typeof linkData.target === 'object' ? linkData.target.id : linkData.target;
+    onLinkPanel({ link: linkData, source: nodeMap.get(sid), target: nodeMap.get(tid) });
   }
-
-  function closePanel() { panel.style.setProperty('display', 'none', 'important'); }
-  function closeContextMenu() { ctxEl.hidden = true; ctxEl.innerHTML = ''; }
-
-  function showContextMenu(x, y, items) {
-    ctxEl.innerHTML = items.map((item, i) => {
-      if (item === '-') return '<div class="ctx-sep"></div>';
-      return `<div class="ctx-item${item.danger ? ' is-danger' : ''}" data-idx="${i}">${item.label}</div>`;
-    }).join('');
-    ctxEl.hidden = false;
-    const rect = stage.getBoundingClientRect();
-    const maxX = rect.width - ctxEl.offsetWidth - 4, maxY = rect.height - ctxEl.offsetHeight - 4;
-    ctxEl.style.left = Math.max(4, Math.min(x, maxX)) + 'px'; ctxEl.style.top = Math.max(4, Math.min(y, maxY)) + 'px';
-    ctxEl.querySelectorAll('.ctx-item').forEach(el => {
-      el.addEventListener('click', () => { const idx = Number(el.dataset.idx); if (items[idx] && typeof items[idx].action === 'function') items[idx].action(); closeContextMenu(); });
-    });
-  }
+  function closePanel() { onClosePanel(); }
+  function closeContextMenu() { onCloseContextMenu(); }
+  function showContextMenu(x, y, items) { onContextMenu({ x, y, items }); }
 
   function openNodeContextMenu(evt, nodeData) {
     const rect = stage.getBoundingClientRect(), x = evt.clientX - rect.left, y = evt.clientY - rect.top;
@@ -1410,17 +1134,18 @@ export function initTopology(options = {}) {
   function openLinkContextMenu(evt, linkData) {
     const rect = stage.getBoundingClientRect(), x = evt.clientX - rect.left, y = evt.clientY - rect.top;
     const s = linkData.source, t = linkData.target, agg = linkData.aggregation || {}, isBundle = !!linkData._isBundle && linkData._memberCount > 1;
-    const items = [
+    const copyPorts = () => {
+      const txt = isBundle && Array.isArray(linkData._members)
+        ? linkData._members.map(m => `${prettyPort(m.localPort)} ↔ ${prettyPort(m.remotePort)}`).join('\n')
+        : `${prettyPort(linkData.localPort)} ↔ ${prettyPort(linkData.remotePort)}`;
+      navigator.clipboard?.writeText(txt).then(() => setSub(`已复制 ${isBundle ? linkData._memberCount + ' 条端口对' : '端口对'}`, 'success'), () => setSub('复制失败', 'error'));
+    };
+    const items: any[] = [
       { label: '查看链路详情', action: () => { const nodeMap = new Map(topoNodes.map(n => [n.id, n])); linkLayer.selectAll('.topo-link').classed('selected', l => l === linkData); hitLayer.selectAll('.topo-link-hit').classed('selected', h => h === linkData); openLinkPanel(linkData, nodeMap); } },
       { label: '查看本端设备', action: () => { nodeLayer.selectAll('.topo-node').classed('selected', n => n.id === s.id); focusNode(s); openPanel(s, topoNodes, topoLinks); } },
       { label: '查看对端设备', action: () => { nodeLayer.selectAll('.topo-node').classed('selected', n => n.id === t.id); focusNode(t); openPanel(t, topoNodes, topoLinks); } },
       '-',
-      {
-        label: isBundle ? `复制端口对（${linkData._memberCount} 条）` : '复制端口对', action: () => {
-          let txt = isBundle && Array.isArray(linkData._members) ? linkData._members.map(m => `${prettyPort(m.localPort)} ↔ ${prettyPort(m.remotePort)}`).join('\n') : `${prettyPort(linkData.localPort)} ↔ ${prettyPort(linkData.remotePort)}`;
-          navigator.clipboard?.writeText(txt).then(() => setSub(`已复制 ${isBundle ? linkData._memberCount + ' 条端口对' : '端口对'}`, 'success'), () => setSub('复制失败', 'error'));
-        }
-      },
+      { label: isBundle ? `复制端口对（${linkData._memberCount} 条）` : '复制端口对', action: copyPorts },
     ];
     if (agg.isAggregated) { items.push('-'); items.push({ label: `聚焦聚合组 ${agg.group || 'LAG'}`, action: () => setSub(`聚合组 ${agg.group || 'LAG'}（${agg.memberCount || 1} 成员）`, 'info') }); }
     showContextMenu(x, y, items);
@@ -1439,7 +1164,7 @@ export function initTopology(options = {}) {
   function initBoxSelect() {
     let dragging = false, startX = 0, startY = 0, moved = false;
     stage.addEventListener('mousedown', e => {
-      if (e.button !== 0 || e.target.closest('.topo-node') || e.target.closest('.topo-link') || e.target.closest('.topo-link-hit') || e.target.closest('.topo-panel, .topo-legend, .topo-context')) return;
+      if (e.button !== 0 || (e.target as Element).closest('.topo-node') || (e.target as Element).closest('.topo-link') || (e.target as Element).closest('.topo-link-hit') || (e.target as Element).closest('.topo-panel, .topo-legend, .topo-context')) return;
       dragging = true; moved = false;
       const rect = stage.getBoundingClientRect();
       startX = e.clientX - rect.left; startY = e.clientY - rect.top; boxSelEl.hidden = true;
@@ -1509,7 +1234,7 @@ export function initTopology(options = {}) {
     function updateProgress() { const sec = Math.floor((Date.now() - startedAt) / 1000); setSub(`正在通过 SSH 探测全网设备连通性，已耗时 ${sec} 秒…`, 'loading'); }
     progressTimer = setInterval(updateProgress, 1000); updateProgress();
     try {
-      const startRes = await apiFetch(API_BASE + '/api/lldp/topology/?force=1');
+      const startRes = await api.fetch(API_BASE + '/api/lldp/topology/?force=1');
       const startJson = await startRes.json();
       if (!startJson.ok || !startJson.task_id) { setSub('启动采集失败：' + (startJson.error || '未知错误'), 'error'); return { ok: false }; }
       const taskId = startJson.task_id;
@@ -1518,7 +1243,7 @@ export function initTopology(options = {}) {
       while (true) {
         if (_destroyed) return { ok: false };
         await new Promise(r => setTimeout(r, 1500));
-        const statusRes = await apiFetch(API_BASE + '/api/lldp/topology/status/?task_id=' + encodeURIComponent(taskId));
+        const statusRes = await api.fetch(API_BASE + '/api/lldp/topology/status/?task_id=' + encodeURIComponent(taskId));
         const statusJson = await statusRes.json();
         if (!statusJson.ok) { setSub('查询任务失败：' + (statusJson.error || '未知错误'), 'error'); return { ok: false }; }
         if (statusJson.status === 'running') continue;
@@ -1567,8 +1292,9 @@ export function initTopology(options = {}) {
 
   const onKeyDown = e => {
     if (_destroyed) return;
-    const tag = (document.activeElement || {}).tagName || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA') { if (e.key === 'Escape') document.activeElement.blur(); return; }
+    const activeEl = document.activeElement as HTMLElement | null;
+    const tag = activeEl?.tagName || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') { if (e.key === 'Escape') activeEl?.blur(); return; }
     switch (e.key) {
       case 'Escape': boxSelected.clear(); applySelection(); closePanel(); closeContextMenu(); closeDetailCard(); break;
       case '0': fitView(); break;
@@ -1577,7 +1303,7 @@ export function initTopology(options = {}) {
   };
   document.addEventListener('keydown', onKeyDown);
 
-  const onMouseDown = e => { if (!ctxEl.hidden && !ctxEl.contains(e.target)) closeContextMenu(); };
+  const onMouseDown = () => closeContextMenu();
   document.addEventListener('mousedown', onMouseDown);
   const onBeforeUnload = () => { if (_resizeObserver) try { _resizeObserver.disconnect(); } catch (e) { } };
   window.addEventListener('beforeunload', onBeforeUnload);
@@ -1628,14 +1354,14 @@ export function initTopology(options = {}) {
   async function pollTopoStatus() {
     if (document.hidden || !topoNodes || topoNodes.length === 0) return;
     try {
-      const res = await apiFetch(API_BASE + '/api/devices/?fast=1');
+      const res = await api.fetch(API_BASE + '/api/devices/?fast=1');
       const data = await res.json();
       if (!data.ok) return;
       const statusMap = new Map(data.devices.map(d => [d.ip, d.status]));
       let changed = false;
       topoNodes.forEach(n => { const newStatus = statusMap.get(n.ip); if (newStatus && n.status !== newStatus) { n.status = newStatus; changed = true; } });
       if (changed) {
-        nodeLayer.selectAll('.topo-node').each(function (d) {
+        nodeLayer.selectAll('.topo-node').each(function (this: any, d: any) {
           const newStatus = statusMap.get(d.ip);
           if (!newStatus) return;
           d3.select(this)
@@ -1662,10 +1388,9 @@ export function initTopology(options = {}) {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onMouseDown);
       gridLayer.remove();
-      ctxEl.hidden = true;
-      ctxEl.innerHTML = '';
-      panel.style.setProperty('display', 'none', 'important');
-      document.getElementById('topoDetailModal')?.remove();
+      closeContextMenu();
+      closePanel();
+      closeDetailCard();
     },
     setSubnetFilter,
     setSearch,
@@ -1676,6 +1401,14 @@ export function initTopology(options = {}) {
     showAllLabels,
     fitView,
     resetLayout,
+    focusNodeById(id: string | number) {
+      const target = topoNodes.find(n => String(n.id) === String(id));
+      if (target) {
+        nodeLayer.selectAll('.topo-node').classed('selected', n => n.id === target.id);
+        focusNode(target);
+      }
+      return target || null;
+    },
     closePanel,
     closeDetailCard,
     refresh,

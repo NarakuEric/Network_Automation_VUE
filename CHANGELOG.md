@@ -4,6 +4,17 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [1.3.42] — 2026-12-31 前端全量 TypeScript + SCSS 重构、拓扑组件化与卡片数据补齐
+
+**重构**
+- 前端整体迁移到 Vue 3 + TypeScript：21 个 `.vue` 组件全部改为 `<script setup lang="ts">`，`main`/`api`/`store`/`router` 迁移为 `.ts` 并补齐全局业务类型与桌面桥接类型；`vue-tsc --noEmit` 接入 `npm run build:web` 作为构建守卫。
+- 样式整体切换为 SCSS（`main.scss` / `topology.scss` + `_variables.scss` 编译期变量与 mixin），运行时明暗主题仍由 CSS 自定义属性驱动，视觉效果保持一致。
+- 拓扑模块由 1684 行原生 JS 重构为 Vue 3 + TS 组件：`topology-engine.ts` 只负责 SVG 画布、分层布局、标签避让、聚合平行偏移与数据轮询；设备详情卡、侧栏面板、右键菜单拆为独立 Element Plus 组件，彻底移除 `innerHTML` 拼接原生控件的守卫例外。
+
+**新增**
+- 拓扑设备详情卡补齐数据：链路数与聚合组/成员数、接口入/出利用率、端口与 LLDP 采集时间、最近配置备份时间与份数；「端口概览」与「LLDP 邻居」合并为「接口与邻接」分区，默认优先展示 Up / 有邻接 / 聚合成员口并标明显示条数。
+- 后端 `/api/devices/<id>/detail/` 同步返回 `summary`、`collectedAt`、`backup` 与端口 `inUtil`/`outUtil`/`isAggregated`/`lagGroup`，新增对应回归测试。
+
 ## [1.3.41] — 2026-12-31 终端鼠标交互对齐 EVE-NG Lab Exam
 
 **变更**

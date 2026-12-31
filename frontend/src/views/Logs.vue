@@ -75,11 +75,11 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import { api, http, okMessage } from '@/api';
+import { api, okMessage } from '@/api';
 import { saveAs } from 'file-saver';
 
 const CATEGORIES = {
@@ -134,7 +134,7 @@ function toggleAuto() {
 }
 async function exportCsv() {
   try {
-    const res = await http.get('/api/logs/export/', { params: params(), responseType: 'blob' });
+    const res = await api.get('/api/logs/export/', params(), { responseType: 'blob' } as any);
     saveAs(new Blob([res], { type: 'text/csv;charset=utf-8' }),
       source.value === 'audit' ? 'naop-audit-logs.csv' : 'naop-run-logs.csv');
     okMessage('日志已导出');

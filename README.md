@@ -1,6 +1,6 @@
 # Network Automation
 
-网络自动化运维平台：Vue 3 + Element Plus + ECharts + D3 拓扑 + Electron 桌面壳，内嵌 Django 6 + Channels 本机服务，**纯 EXE、无浏览器入口**，仅监听 `127.0.0.1` 随机端口。
+网络自动化运维平台：Vue 3 + TypeScript + Element Plus + ECharts + SCSS + D3 拓扑 + Electron 桌面壳，内嵌 Django 6 + Channels 本机服务，**纯 EXE、无浏览器入口**，仅监听 `127.0.0.1` 随机端口。
 
 > 免费公开源码 · 禁止商用 · 许可 **CC BY-NC-SA 4.0**，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
 
@@ -27,6 +27,8 @@ npm install
 npm run dev
 # 仅构建前端（含静态守卫）
 npm run build:web
+# TypeScript 类型检查（vue-tsc）
+npm run typecheck
 # 回归测试（API 契约 + 后端 pytest）
 npm test
 # 构建安装版 EXE
@@ -39,7 +41,7 @@ npm run release
 
 ```text
 backend/                 Django 6 项目（模型、迁移、多厂商解析 utils.py、按业务域拆分的 views/、tests/）
-frontend/                Vue 3 + Vite 前端（14 个页面、路由、组件、样式）
+frontend/                Vue 3 + TypeScript + Vite 前端（页面、拓扑组件/引擎、路由、Pinia、SCSS 样式）
 electron/                Electron 桌面壳（main.cjs / preload.cjs / updater.cjs / build.cjs）
 scripts/                 签名清单、发版、GitHub 发布、API 契约 / UI / 文案 / 后端守卫、清理脚本
 signing/public-key.json  内置 Ed25519 公钥
@@ -71,12 +73,13 @@ release/                 构建产物（只保留当前版本安装版 EXE）
 
 ## 质量守卫
 
-`npm run build:web` 自动执行 `npm run check`；`npm test` 执行契约与单元测试：
+`npm run build:web` 自动执行 `npm run check && npm run typecheck`；`npm test` 执行契约与单元测试：
 
-- `scripts/check-ui-style.cjs`：前端 UI 全部使用 Element Plus，禁止 HTML 原生按钮/输入框/选择框/表格/标签与原生弹窗（拓扑脚本注入的详情卡按钮需带 `el-button` 类）；
+- `scripts/check-ui-style.cjs`：前端 UI 全部使用 Element Plus，禁止 HTML 原生按钮/输入框/选择框/表格/标签与原生弹窗（拓扑卡片、侧栏与右键菜单均已 Vue 组件化，无例外）；
 - `scripts/check-copy.cjs`：禁止已删除模块与过时文案残留；
 - `scripts/check-backend.cjs`：后端 pyflakes 静态检查；
-- `scripts/check-api-contract.cjs`：前端 56 个 API 路径与后端路由一一匹配；
+- `npm run typecheck`：`vue-tsc --noEmit` 全量 Vue 3 + TypeScript 类型检查；
+- `scripts/check-api-contract.cjs`：前端 60 个 API 路径与后端路由一一匹配；
 - `backend/tests/`：pytest 回归测试（安全鉴权、密钥迁移、时区、数据校验、SNMP BER、API 契约与冒烟）。
 
 以上守卫均会在每次 `npm run release` 构建前自动执行。

@@ -90,11 +90,11 @@
   </el-container>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { InfoFilled, Search } from '@element-plus/icons-vue';
-import { http } from './api';
+import { api } from './api';
 import { useAppStore } from './store/app';
 import TerminalDialog from './components/TerminalDialog.vue';
 import UpdateDialog from './components/UpdateDialog.vue';
@@ -108,7 +108,7 @@ let healthTimer = null;
 
 async function checkHealth() {
   try {
-    const res = await http.get('/api/health/', { silent: true });
+    const res = await api.get('/api/health/', undefined, { silent: true } as any);
     serviceOk.value = !!res?.ok;
   } catch {
     serviceOk.value = false;
@@ -158,7 +158,7 @@ onMounted(() => { checkHealth(); healthTimer = setInterval(checkHealth, 30000); 
 onBeforeUnmount(() => clearInterval(healthTimer));
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .layout { height: 100vh; }
 .aside {
   display: flex;

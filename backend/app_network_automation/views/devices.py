@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.http import StreamingHttpResponse
 from ..models import (
-    Device, DevicePort, BackupRecord, IPRecord,
+    Device, DevicePort, BackupRecord, IPRecord, _fmt_dt,
 )
 from ..utils import (
     collect_device_info,
@@ -620,8 +620,28 @@ def api_device_detail(request, device_id):
         else:
             port_stats['other'] += 1
 
+    _lag_re = re.compile(r'属于\s+(.+?)\s*[（(](\d+)\s*口聚合')
+    # 优先展示 Up、有邻接或聚合成员的端口，避免按名称字母序截断掉活跃口
+    def _port_sort_key(p):
+        extra = p.extra or {}
+        has_peer = bool(p.peer_device_id or p.peer_port or (p.peer_device_text or '').strip())
+        is_agg = p.port_type == '聚合成员' or bool(extra.get('isAggregated'))
+        return (0 if p.status == 'up' else 1, 0 if (has_peer or is_agg) else 1, p.name)
+
+    ordered_ports = sorted(all_ports, key=_port_sort_key)
     ports = []
-    for p in all_ports[:40]:
+    lag_groups = set()
+    lag_member_count = 0
+    for p in ordered_ports[:60]:
+        extra = p.extra or {}
+        lag_match = _lag_re.search(p.description or '')
+        is_agg = p.port_type == '聚合成员' or bool(extra.get('isAggregated'))
+        lag_group = ''
+        if is_agg:
+            lag_member_count += 1
+            lag_group = lag_match.group(1) if lag_match else ''
+            if lag_group:
+                lag_groups.add(lag_group)
         ports.append({
             'id': p.id,
             'name': p.name,
@@ -630,6 +650,10 @@ def api_device_detail(request, device_id):
             'description': p.description,
             'status': p.status,
             'statusLabel': p.get_status_display(),
+            'inUtil': extra.get('inUtil'),
+            'outUtil': extra.get('outUtil'),
+            'isAggregated': is_agg,
+            'lagGroup': lag_group,
             'peerDeviceName': p.peer_device.name if p.peer_device else p.peer_device_text,
             'peerPort': p.peer_port,
         })
@@ -647,16 +671,40 @@ def api_device_detail(request, device_id):
         if key in seen:
             continue
         seen.add(key)
-        neighbors.append({
-            'peerDeviceId': p.peer_device_id,
-            'peerDeviceName': p.peer_device.name,
-            'peerDeviceIp': p.peer_device.ip_address or '',
-            'peerStatus': peer_status.get(p.peer_device_id, 'unknown'),
-            'localPort': p.name,
-            'remotePort': p.peer_port,
-        })
-        if len(neighbors) >= 20:
-            break
+        extra = p.extra or {}
+        if len(neighbors) < 20:
+            neighbors.append({
+                'peerDeviceId': p.peer_device_id,
+                'peerDeviceName': p.peer_device.name,
+                'peerDeviceIp': p.peer_device.ip_address or '',
+                'peerStatus': peer_status.get(p.peer_device_id, 'unknown'),
+                'localPort': p.name,
+                'remotePort': p.peer_port,
+                'inUtil': extra.get('inUtil'),
+                'outUtil': extra.get('outUtil'),
+            })
+
+    # 端口/LLDP 采样时间取端口表最新更新时间
+    collected_at = ''
+    if all_ports:
+        latest_update = max(p.updated_at for p in all_ports)
+        collected_at = _fmt_dt(latest_update)
+
+    backups = list(BackupRecord.objects.filter(device=d, backup_type='config')
+                   .order_by('-created_at').values_list('created_at', flat=True)[:1])
+    backup_summary = {
+        'lastBackupAt': _fmt_dt(backups[0]) if backups else '',
+        'backupCount': BackupRecord.objects.filter(device=d, backup_type='config').count(),
+    }
+
+    summary = {
+        'portTotal': port_stats['total'],
+        'portUp': port_stats['up'],
+        'portDown': port_stats['down'],
+        'linkCount': len(seen),
+        'lagCount': len(lag_groups),
+        'lagMemberCount': lag_member_count,
+    }
 
     return JsonResponse({
         'ok': True,
@@ -666,4 +714,7 @@ def api_device_detail(request, device_id):
         'portTotal': port_stats['total'],
         'portStats': port_stats,
         'neighbors': neighbors,
+        'summary': summary,
+        'collectedAt': collected_at,
+        'backup': backup_summary,
     })

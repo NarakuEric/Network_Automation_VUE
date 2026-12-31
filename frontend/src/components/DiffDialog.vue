@@ -13,7 +13,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, watch } from 'vue';
 import { diffLines } from 'diff';
 import { api } from '@/api';
@@ -51,7 +51,7 @@ watch(() => props.modelValue, async (v) => {
 watch(visible, (v) => emit('update:modelValue', v));
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .diff-head { display: flex; gap: 8px; margin-bottom: 10px; }
 .diff-body { max-height: 60vh; }
 .add { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }

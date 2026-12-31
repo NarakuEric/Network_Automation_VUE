@@ -3,7 +3,7 @@ const path = require('node:path');
 const http = require('node:http');
 
 const root = path.join(__dirname, '..');
-const vite = spawn('npx', ['vite', '--config', 'frontend/vite.config.js', '--port', '5173'], {
+const vite = spawn('npx', ['vite', '--config', 'frontend/vite.config.ts', '--port', '5173'], {
   cwd: root, stdio: 'inherit', shell: process.platform === 'win32', windowsHide: true,
 });
 

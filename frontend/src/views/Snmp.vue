@@ -50,7 +50,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { api } from '@/api';
 
@@ -77,7 +77,7 @@ onMounted(async () => {
 });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .field-label { color: var(--naop-muted); font-size: 12px; }
 .snmp-error { min-height: 120px; color: var(--naop-danger, #ef4444); }
 .snmp-elapsed { margin-top: 8px; font-size: 12px; color: var(--naop-muted); }

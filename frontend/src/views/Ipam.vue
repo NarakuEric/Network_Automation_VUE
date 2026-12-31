@@ -187,7 +187,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
@@ -233,7 +233,7 @@ async function loadLogs() {
 }
 async function loadAll() { await Promise.all([loadSubnets(), loadIps(), loadLogs()]); }
 
-function openSubnet(row) {
+function openSubnet(row: any = null) {
   Object.assign(subnetForm, row ? {
     id: row.id, cidr: row.cidr, name: row.name || '', vlan: row.vlan || '',
     gateway: row.gateway || '', location: row.location || '', description: row.description || '',
@@ -253,7 +253,7 @@ async function delSubnet(row) {
   await ElMessageBox.confirm(`确认删除网段 ${row.cidr}？`, '提示', { type: 'warning' });
   await api.post('/api/subnets/delete/', { ids: [row.id] }); loadAll(); okMessage('已删除');
 }
-function openIp(row) {
+function openIp(row: any = null) {
   Object.assign(ipForm, row ? {
     id: row.id, subnet_id: row.subnetId, ip: row.ip, status: row.status,
     hostname: row.hostname || '', mac: row.mac || '', user: row.user || '',
@@ -335,6 +335,6 @@ const pieOption = computed(() => {
 onMounted(loadAll);
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 </style>

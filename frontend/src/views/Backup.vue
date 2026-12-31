@@ -25,7 +25,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { api, okMessage } from '@/api';
@@ -66,7 +66,7 @@ function download(item) {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .res-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
 .muted { color: var(--naop-muted); font-size: 12px; }
 </style>

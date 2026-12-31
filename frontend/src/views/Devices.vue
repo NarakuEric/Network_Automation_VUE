@@ -177,7 +177,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { saveAs } from 'file-saver';
@@ -473,7 +473,7 @@ onMounted(() => { load(1); initStatusSse(); });
 onBeforeUnmount(() => { sse?.close(); sse = null; });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .toolbar-count { font-size: 12px; color: var(--naop-muted); white-space: nowrap; }
 .bp-summary { display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin-bottom: 10px; }
 .bp-table { margin-top: 14px; }

@@ -1,18 +1,28 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const buildMeta = require('../build-meta.cjs').getBuildMeta();
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   define: { __NAOP_BUILD_META__: JSON.stringify(buildMeta) },
-  root: __dirname,
+  root: rootDir,
   base: './',
   plugins: [vue()],
+  css: {
+    preprocessorOptions: {
+      scss: {
+        additionalData: '@use "@/styles/variables" as *;\n',
+      },
+    },
+  },
   resolve: {
-    alias: { '@': path.resolve(__dirname, 'src') },
+    alias: { '@': path.resolve(rootDir, 'src') },
+    extensions: ['.ts', '.vue', '.js', '.json'],
   },
   server: {
     host: '127.0.0.1',

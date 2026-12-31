@@ -27,7 +27,7 @@
             <el-option label="利用率" value="util" />
             <el-option label="隐藏接口" value="off" />
           </el-select>
-          <el-button size="small" @click="labelsVisible = topo.toggleLabels()">
+          <el-button size="small" @click="labelsVisible = topo?.toggleLabels()">
             {{ labelsVisible ? '隐藏标签' : '显示标签' }}
           </el-button>
         </div>
@@ -81,65 +81,116 @@
           <span class="legend-item"><img src="/icons/server.svg" alt="">服务器</span>
         </div>
 
-        <aside class="topo-panel" id="topoPanel" style="display:none">
-          <div class="topo-panel-head">
-            <h4 id="topoPanelTitle">详情</h4>
-            <el-button text circle class="topo-panel-close" id="btnTopoPanelClose" aria-label="关闭" @click="topo?.closePanel()">
-              <el-icon><Close /></el-icon>
-            </el-button>
-          </div>
-          <div class="topo-panel-body" id="topoPanelBody"></div>
-        </aside>
+        <TopologySidePanel
+          :mode="panelMode"
+          :title="panelTitle"
+          :node-payload="nodePayload"
+          :link-payload="linkPayload"
+          @close="closePanel"
+          @goto-node="gotoNode"
+          @open-detail-card="openDetailCard"
+        />
 
-        <div class="topo-context" id="topoContext" hidden></div>
+        <TopologyContextMenu
+          :visible="ctxVisible"
+          :x="ctxX"
+          :y="ctxY"
+          :items="ctxItems"
+          @select="chooseContextItem"
+        />
       </div>
     </div>
+
+    <TopologyDeviceCard
+      v-model="detailVisible"
+      :device-id="detailDeviceId"
+      :node="detailNode"
+      @open-terminal="store.openTerminal($event)"
+      @goto-device="gotoNode(String($event))"
+    />
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { Close, Search } from '@element-plus/icons-vue';
+import { Search } from '@element-plus/icons-vue';
 import { useAppStore } from '@/store/app';
-import '@/styles/topology.css';
-import { initTopology } from '@/assets/topology-legacy.js';
+import '@/styles/topology.scss';
+import { initTopology, type TopoContextItem, type TopoNodePanelPayload } from '@/assets/topology-engine';
+import type { TopologyLink, TopologyNode } from '@/types';
+import TopologyDeviceCard from '@/components/topology/TopologyDeviceCard.vue';
+import TopologySidePanel from '@/components/topology/TopologySidePanel.vue';
+import TopologyContextMenu from '@/components/topology/TopologyContextMenu.vue';
+
+type EngineHandle = ReturnType<typeof initTopology>;
 
 const store = useAppStore();
-const subnets = ref([]);
+const subnets = ref<string[]>([]);
 const subnetFilter = ref('');
 const keyword = ref('');
 const labelsVisible = ref(true);
 const linkLabelMode = ref('port');
 const fetching = ref(false);
 const refreshing = ref(false);
-const filters = reactive({ online: true, alarm: true, offline: true, lag: false });
+const filters = reactive<Record<string, boolean>>({ online: true, alarm: true, offline: true, lag: false });
 const filterDefs = [
   { key: 'online', label: '在线', color: '#10b981', countId: 'chipCountOnline' },
   { key: 'alarm', label: '告警', color: '#f59e0b', countId: 'chipCountAlarm' },
   { key: 'offline', label: '离线', color: '#ef4444', countId: 'chipCountOffline' },
   { key: 'lag', label: '只看聚合', color: '#409eff' },
 ];
-let topo = null;
-let searchTimer = null;
 
-function onSearch() {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => topo?.setSearch(keyword.value), 200);
+const panelMode = ref<'none' | 'node' | 'link'>('none');
+const panelTitle = ref('详情');
+const nodePayload = ref<TopoNodePanelPayload | null>(null);
+const linkPayload = ref<{ link: TopologyLink; source: TopologyNode; target: TopologyNode } | null>(null);
+
+const detailVisible = ref(false);
+const detailDeviceId = ref<number | string | null>(null);
+const detailNode = ref<TopologyNode | null>(null);
+
+const ctxVisible = ref(false);
+const ctxX = ref(0);
+const ctxY = ref(0);
+const ctxItems = ref<(TopoContextItem | '-')[]>([]);
+
+let topo: EngineHandle = null;
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function closePanel() {
+  panelMode.value = 'none';
+  nodePayload.value = null;
+  linkPayload.value = null;
+}
+function openDetailCard(deviceId: number | string) {
+  detailDeviceId.value = deviceId;
+  detailNode.value = nodePayload.value?.node || null;
+  detailVisible.value = true;
+}
+function gotoNode(id: string) {
+  const target = topo?.focusNodeById?.(id);
+  if (target) openDetailCard(target.id);
 }
 
-function toggleFilter(key) {
+function onSearch() {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => topo?.setSearch(keyword.value), 200);
+}
+function toggleFilter(key: string) {
   filters[key] = !filters[key];
   topo?.setFilter(key, filters[key]);
 }
-
 async function runFetch() {
   fetching.value = true;
   try { await topo?.fetchTopology(); } finally { fetching.value = false; }
 }
-
 async function runRefresh() {
   refreshing.value = true;
   try { await topo?.refresh(); } finally { refreshing.value = false; }
+}
+function chooseContextItem(item: TopoContextItem) {
+  ctxVisible.value = false;
+  item.action?.();
 }
 
 onMounted(() => {
@@ -152,10 +203,32 @@ onMounted(() => {
       if (kind === 'fetch') fetching.value = active;
       if (kind === 'refresh') refreshing.value = active;
     },
+    onNodePanel: (payload) => {
+      panelMode.value = 'node';
+      panelTitle.value = payload.node.name;
+      nodePayload.value = payload;
+      linkPayload.value = null;
+    },
+    onLinkPanel: (payload) => {
+      panelMode.value = 'link';
+      panelTitle.value = payload.link._isBundle && (payload.link._memberCount || 0) > 1 ? '链路束详情' : '链路详情';
+      linkPayload.value = payload;
+      nodePayload.value = null;
+    },
+    onClosePanel: closePanel,
+    onDetailCard: openDetailCard,
+    onCloseDetailCard: () => { detailVisible.value = false; },
+    onContextMenu: ({ x, y, items }) => {
+      ctxX.value = x;
+      ctxY.value = y;
+      ctxItems.value = items;
+      ctxVisible.value = true;
+    },
+    onCloseContextMenu: () => { ctxVisible.value = false; },
   });
 });
 onBeforeUnmount(() => {
-  clearTimeout(searchTimer);
+  if (searchTimer) clearTimeout(searchTimer);
   topo?.destroy();
   topo = null;
 });

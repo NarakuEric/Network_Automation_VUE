@@ -116,7 +116,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Close, Collection, Monitor, Search, Setting } from '@element-plus/icons-vue';
@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
 });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .term-mask {
   position: fixed; inset: 0; z-index: 2001;
   display: flex; align-items: center; justify-content: center;

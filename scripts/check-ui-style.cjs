@@ -1,9 +1,7 @@
 /**
  * UI 风格守卫：前端 UI 全部使用 Element Plus，禁止 HTML / 浏览器原生表单与对话框控件。
  * 接入 npm run build:web，违规直接构建失败。
- *
- * 唯一例外：拓扑脚本 topology-legacy.js 通过原生 DOM 注入详情卡按钮，
- * 这些按钮必须带 Element Plus 的 el-button 类以保持一致外观。
+ * 拓扑画布、设备详情卡、链路面板与右键菜单均已 Vue 3 + TS 组件化，无原生 DOM 例外。
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,15 +26,10 @@ function walk(dir, files = []) {
 let errors = 0;
 for (const file of walk(root)) {
   const rel = path.relative(root, file).replace(/\\/g, '/');
-  const isTopologyLegacy = rel === 'assets/topology-legacy.js';
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   lines.forEach((line, i) => {
     for (const rule of forbidden) {
       if (!rule.re.test(line)) continue;
-      // 拓扑详情卡由原生 DOM 注入，允许带 el-button 类的按钮
-      if (isTopologyLegacy && rule.label.startsWith('HTML 原生按钮') && /class="[^"]*\bel-button\b/.test(line)) {
-        continue;
-      }
       console.error(`[ui-style] ${rel}:${i + 1} ${rule.label}: ${line.trim()}`);
       errors++;
     }

@@ -47,7 +47,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { saveAs } from 'file-saver';
@@ -65,9 +65,9 @@ async function exportReport() {
   finally { exporting.value = false; }
 }
 
-const agg = ref({ by_status: {}, by_vendor: {}, by_type: {} });
-const top5 = ref([]);
-const alarms = ref([]);
+const agg = ref<{ total?: number; by_status: Record<string, any>; by_vendor: Record<string, { total: number }>; by_type: Record<string, any> }>({ by_status: {}, by_vendor: {}, by_type: {} });
+const top5 = ref<any[]>([]);
+const alarms = ref<any[]>([]);
 let timer = null;
 
 const TYPES = { router: '路由器', switch: '交换机', firewall: '防火墙', ac: '无线控制器', server: '服务器' };
@@ -133,7 +133,7 @@ onMounted(() => { load(); timer = setInterval(load, 30000); });
 onBeforeUnmount(() => clearInterval(timer));
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .section-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 .mr { margin-right: 6px; }
 .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

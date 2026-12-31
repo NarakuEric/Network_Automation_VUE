@@ -2,7 +2,7 @@
   <div ref="el" :style="{ height: height, width: '100%' }"></div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import * as echarts from 'echarts';
 import { useAppStore } from '@/store/app';

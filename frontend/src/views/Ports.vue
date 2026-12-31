@@ -73,7 +73,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
@@ -101,7 +101,7 @@ async function load(p = page.value) {
     total.value = res.total || 0;
   } catch { rows.value = []; }
 }
-function openPort(row) {
+function openPort(row: any = null) {
   Object.assign(form, row ? {
     id: row.id,
     device_id: row.deviceId,

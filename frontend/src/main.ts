@@ -6,17 +6,19 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 import '@xterm/xterm/css/xterm.css';
-import './styles/main.css';
+import './styles/main.scss';
 import App from './App.vue';
 import router from './router';
 import { useAppStore } from './store/app';
 import { reportFrontend } from './api';
 
-window.addEventListener('error', (e) => {
+window.addEventListener('error', (e: ErrorEvent) => {
   reportFrontend('ERROR', String(e.message || '脚本错误').slice(0, 300), String(e.filename || '').slice(0, 120));
 });
-window.addEventListener('unhandledrejection', (e) => {
-  reportFrontend('WARNING', String(e.reason?.message || e.reason || '未处理的 Promise 异常').slice(0, 300), '');
+window.addEventListener('unhandledrejection', (e: PromiseRejectionEvent) => {
+  const reason = e.reason as { message?: string } | string | undefined;
+  const msg = typeof reason === 'object' && reason !== null ? reason.message : reason;
+  reportFrontend('WARNING', String(msg || '未处理的 Promise 异常').slice(0, 300), '');
 });
 
 const app = createApp(App);

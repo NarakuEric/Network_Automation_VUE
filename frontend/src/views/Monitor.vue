@@ -45,7 +45,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api';
 import EChart from '@/components/EChart.vue';
@@ -118,7 +118,7 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(refreshTimer));
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 .auto-refresh-hint { font-size: 12px; color: var(--el-text-color-secondary); }
 .temp-alarm { color: var(--naop-danger, #ef4444); font-weight: 600; }

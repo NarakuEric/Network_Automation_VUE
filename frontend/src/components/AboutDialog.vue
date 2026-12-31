@@ -76,7 +76,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { Close } from '@element-plus/icons-vue';
 
@@ -87,7 +87,7 @@ watch(() => props.modelValue, (v) => { visible.value = v; });
 watch(visible, (v) => emit('update:modelValue', v));
 
 const meta = typeof __NAOP_BUILD_META__ !== 'undefined' ? __NAOP_BUILD_META__ : { version: '', buildId: '' };
-const info = ref({ version: meta.version, buildId: meta.buildId });
+const info = ref<Record<string, any>>({ version: meta.version, buildId: meta.buildId });
 
 onMounted(async () => {
   try {
@@ -101,7 +101,7 @@ function open(url) {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .about-dialog {
   --ab-surface: #f8fafc;
   --ab-card: #ffffff;

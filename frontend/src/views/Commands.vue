@@ -138,7 +138,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
@@ -181,7 +181,7 @@ async function load() {
   oids.value = o.oids || [];
 }
 
-function openCmd(row) {
+function openCmd(row: any = null) {
   Object.assign(cmdForm, row ? { ...row } : { id: null, name: '', vendor: '', category: '', command: '', description: '', enabled: true });
   cmdVisible.value = true;
 }
@@ -195,7 +195,7 @@ async function delCmd(ids) {
   await api.post('/api/commands/delete/', { ids }); okMessage('已删除'); load();
 }
 
-function openOid(row) {
+function openOid(row: any = null) {
   Object.assign(oidForm, row ? { ...row } : { id: null, name: '', oid: '', vendor: '', category: '', description: '', enabled: true });
   oidVisible.value = true;
 }
@@ -209,7 +209,7 @@ async function delOids(ids) {
   await api.post('/api/oids/delete/', { ids }); okMessage('已删除'); load();
 }
 
-function openEvent(row) {
+function openEvent(row: any = null) {
   Object.assign(eventForm, row ? { ...row, command_ids: row.commandIds || [] } : { id: null, name: '', description: '', command_ids: [], enabled: true });
   eventVisible.value = true;
 }

@@ -53,7 +53,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api } from '@/api';
@@ -173,7 +173,7 @@ onMounted(async () => {
 });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 .bc-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; }
 .bc-dev-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }

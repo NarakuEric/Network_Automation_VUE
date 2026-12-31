@@ -134,7 +134,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
@@ -149,7 +149,7 @@ watch(visible, (v) => emit('update:modelValue', v));
 
 const upd = window.naop?.update;
 const meta = typeof __NAOP_BUILD_META__ !== 'undefined' ? __NAOP_BUILD_META__ : { version: '', buildId: '' };
-const info = ref({ version: meta.version, buildId: meta.buildId, mode: 'installed', officialUrl: '', keyId: '' });
+const info = ref<Record<string, any>>({ version: meta.version, buildId: meta.buildId, mode: 'installed', officialUrl: '', keyId: '' });
 const result = ref(null);
 const busy = ref(false);
 const picking = ref(false);
@@ -300,7 +300,7 @@ async function pickLocal() {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .update-center {
   --uc-surface: var(--el-fill-color-light, #f8fafc);
   --uc-card: var(--el-bg-color, #ffffff);

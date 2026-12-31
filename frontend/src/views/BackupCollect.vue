@@ -30,7 +30,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { api, okMessage } from '@/api';
@@ -72,7 +72,7 @@ async function run() {
 onMounted(loadEvents);
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .res-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
 .muted { color: var(--naop-muted); font-size: 12px; }
 </style>
