@@ -560,7 +560,8 @@ async def api_device_status_stream(request):
                     yield f"data: {json.dumps({'ok': False, 'error': str(e)})}\n\n"
                 await asyncio.sleep(5)
         finally:
-            await sync_to_async(connection.close)()
+            # 与 database_sync_to_async(_snapshot) 共用 thread-sensitive 线程，避免跨线程关闭报错
+            await sync_to_async(connection.close, thread_sensitive=True)()
 
     response = StreamingHttpResponse(event_stream(), content_type='text/event-stream')
     response['Cache-Control'] = 'no-cache'

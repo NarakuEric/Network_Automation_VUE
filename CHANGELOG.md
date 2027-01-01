@@ -4,6 +4,12 @@
 
 每次发版产出 NSIS 安装版 exe，同时生成 Ed25519 签名的 `updates/latest.json`（含 SHA-256/SHA-512），自动清掉上一版安装包。顶栏版本号可打开更新中心，支持在线 GitHub Release 与「选择本地安装包」两种升级通道，升级前自动备份数据库、密钥与配置备份，NSIS 覆盖安装前保全旧库与旧备份。配置 `update-source.json` 的 `githubRepo` 后，`NAOP_PUBLISH=1 npm run release` 或 `npm run publish:github` 会直接上传 Release。
 
+## [2.0.1] — 2027-01-02 修复 2.0.0 预检 CORS 响应头缺失导致的 Network Error
+
+**修复**
+- `NaopSecurityMiddleware` 对提前返回的 `OPTIONS` 预检与 401/403 拒绝响应补齐 `Access-Control-Allow-Origin`，解决带 `X-NAOP-Token` 请求预检失败、前端统一报 `Network Error` 的问题。
+- 修复 SSE 状态流断开时跨线程关闭数据库连接产生的 `DatabaseError` 日志报错。
+
 ## [2.0.0] — 2027-01-02 全量代码审计修复、安全加固与全新白底极简图标
 
 **安全与稳定性**

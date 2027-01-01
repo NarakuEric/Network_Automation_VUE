@@ -141,7 +141,7 @@ def NaopSecurityMiddleware(get_response):
         async def middleware(request):
             early = _precheck(request)
             if early is not None:
-                return early
+                return _decorate_response(early, request)
             resp = await get_response(request)
             return _decorate_response(resp, request)
 
@@ -150,7 +150,7 @@ def NaopSecurityMiddleware(get_response):
     def middleware(request):
         early = _precheck(request)
         if early is not None:
-            return early
+            return _decorate_response(early, request)
         resp = get_response(request)
         return _decorate_response(resp, request)
 

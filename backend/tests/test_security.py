@@ -101,3 +101,15 @@ def test_dangerous_and_readonly_command_classification():
     assert is_readonly_command('show version')
     assert not is_readonly_command('reload')
     assert not is_readonly_command('show version; reload')
+
+
+def test_cors_headers_on_preflight_and_denied_responses(client):
+    """2.0.1 回归：预检与拒绝响应也必须带 ACAO，否则浏览器报 Network Error 而非明确错误。"""
+    pre = client.options('/api/devices/', HTTP_ORIGIN='naop://app')
+    assert pre.status_code == 200
+    assert pre.headers.get('Access-Control-Allow-Origin') == 'naop://app'
+
+    c = Client(HTTP_HOST='127.0.0.1:18765', HTTP_ORIGIN='naop://app')
+    deny = c.get('/api/devices/', HTTP_X_NAOP_TOKEN='wrong')
+    assert deny.status_code == 401
+    assert deny.headers.get('Access-Control-Allow-Origin') == 'naop://app'
