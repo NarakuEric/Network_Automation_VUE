@@ -335,7 +335,23 @@ function backupUserData() {
   if (!fs.existsSync(userMedia) && fs.existsSync(legacyMedia)) {
     copyDirRecursive(legacyMedia, userMedia);
   }
+  pruneBackupDirs(backupRoot, 3);
   return { dir, files };
+}
+
+/** 仅保留最近 N 次升级前的备份，避免 update-backups 长期累积占用磁盘 */
+function pruneBackupDirs(backupRoot, keep = 3) {
+  try {
+    if (!fs.existsSync(backupRoot)) return;
+    const dirs = fs.readdirSync(backupRoot, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort()
+      .reverse();
+    for (const name of dirs.slice(keep)) {
+      fs.rmSync(path.join(backupRoot, name), { recursive: true, force: true });
+    }
+  } catch { /* 清理失败不影响升级流程 */ }
 }
 
 /** 优先 SHA-512（对齐 Lab Exam），兼容旧清单 SHA-256；流式哈希避免整包读入内存 */

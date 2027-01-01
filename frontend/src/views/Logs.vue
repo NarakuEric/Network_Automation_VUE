@@ -77,9 +77,11 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import { api, okMessage } from '@/api';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 import { saveAs } from 'file-saver';
 
 const CATEGORIES = {
@@ -138,19 +140,19 @@ async function exportCsv() {
     saveAs(new Blob([res], { type: 'text/csv;charset=utf-8' }),
       source.value === 'audit' ? 'naop-audit-logs.csv' : 'naop-run-logs.csv');
     okMessage('日志已导出');
-  } catch (e) {
-    ElMessage.error(e.message || '导出失败');
-  }
+  } catch { /* 错误由请求拦截器统一提示 */ }
 }
 async function clearLogs() {
-  await ElMessageBox.confirm(
+  const ok = await confirmBox(
     source.value === 'audit' ? '确认清空全部操作审计记录？' : '确认清空全部运行日志文件？',
     '清空日志', { type: 'warning' },
   );
+  if (!ok) return;
   await api.post('/api/logs/clear/', { source: source.value });
   okMessage('已清空');
   reload(1);
 }
+useRefresh(() => load());
 onMounted(() => load(1));
 onBeforeUnmount(() => clearInterval(timer));
 </script>

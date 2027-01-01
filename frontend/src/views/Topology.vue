@@ -115,6 +115,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { Search } from '@element-plus/icons-vue';
 import { useAppStore } from '@/store/app';
+import { useRefresh } from '@/utils/refresh';
 import '@/styles/topology.scss';
 import { initTopology, type TopoContextItem, type TopoNodePanelPayload } from '@/assets/topology-engine';
 import type { TopologyLink, TopologyNode } from '@/types';
@@ -193,6 +194,7 @@ function chooseContextItem(item: TopoContextItem) {
   item.action?.();
 }
 
+useRefresh(runFetch);
 onMounted(() => {
   topo = initTopology({
     onSubnets: (list) => { subnets.value = list; },

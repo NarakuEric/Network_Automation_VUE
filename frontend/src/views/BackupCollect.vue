@@ -34,6 +34,7 @@
 import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { api, okMessage } from '@/api';
+import { useRefresh } from '@/utils/refresh';
 import DeviceSelect from '@/components/DeviceSelect.vue';
 
 const deviceIds = ref([]);
@@ -69,6 +70,7 @@ async function run() {
   } finally { busy.value = false; }
 }
 
+useRefresh(loadEvents);
 onMounted(loadEvents);
 </script>
 

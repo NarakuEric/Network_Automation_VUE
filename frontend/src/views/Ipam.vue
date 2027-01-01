@@ -189,8 +189,10 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { api, okMessage } from '@/api';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 import EChart from '@/components/EChart.vue';
 import DeviceSelect from '@/components/DeviceSelect.vue';
 
@@ -250,7 +252,7 @@ async function saveSubnet() {
   subnetVisible.value = false; loadAll(); okMessage('网段已保存');
 }
 async function delSubnet(row) {
-  await ElMessageBox.confirm(`确认删除网段 ${row.cidr}？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除网段 ${row.cidr}？`))) return;
   await api.post('/api/subnets/delete/', { ids: [row.id] }); loadAll(); okMessage('已删除');
 }
 function openIp(row: any = null) {
@@ -295,7 +297,7 @@ async function runImport() {
   finally { importing.value = false; }
 }
 async function delIps(ids = ipIds.value) {
-  await ElMessageBox.confirm(`确认删除 ${ids.length} 条 IP 记录？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${ids.length} 条 IP 记录？`))) return;
   await api.post('/api/ips/delete/', { ids }); loadAll(); okMessage('已删除');
 }
 async function saveBatch() {
@@ -332,6 +334,7 @@ const pieOption = computed(() => {
   };
 });
 
+useRefresh(loadAll);
 onMounted(loadAll);
 </script>
 

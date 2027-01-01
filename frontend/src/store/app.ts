@@ -117,6 +117,8 @@ export const useAppStore = defineStore('app', () => {
 
   function bump(): void {
     refreshKey.value += 1;
+    // 通知当前页面原地刷新数据，不销毁路由组件，保留筛选条件与滚动位置
+    window.dispatchEvent(new Event('naop:refresh'));
   }
 
   return {

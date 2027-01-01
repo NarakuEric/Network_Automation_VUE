@@ -74,3 +74,37 @@ def test_config_danger_confirm_required(client):
     finally:
         with _SESSION_LOCK:
             _CONFIG_SESSIONS.pop(sid, None)
+
+
+def test_ip_scan_only_registers_ips_in_selected_subnet(client, monkeypatch):
+    """B3 回归：扫描结果中不属于所选网段的存活 IP 不应被登记到该网段。"""
+    from app_network_automation.views import devices as devices_view
+    from app_network_automation.models import IPRecord
+
+    s = Subnet.objects.create(cidr='10.88.9.0/24', name='scan-subnet')
+    # api_ip_scan 内部从 devices 模块导入 _check_port，直接替换该函数
+    monkeypatch.setattr(devices_view, '_check_port',
+                        lambda ip, port, timeout=1.0: (ip, True))
+    r = client.post('/api/ips/scan/', json.dumps({
+        'targets': '10.88.9.5,10.88.10.5',
+        'port': 22, 'concurrency': 2, 'timeout': 0.2,
+        'subnet_id': s.id,
+    }), content_type='application/json')
+    assert r.status_code == 200
+    data = r.json()
+    assert data['ok'] and data['found'] == 2
+    assert IPRecord.objects.filter(ip='10.88.9.5', subnet=s).exists()
+    assert not IPRecord.objects.filter(ip='10.88.10.5').exists()
+
+
+def test_subnet_update_safe_text_no_500(client):
+    """B9 回归：JSON 字段为非字符串类型时不应抛 500。"""
+    s = Subnet.objects.create(cidr='10.88.11.0/24', name='safe-text')
+    r = client.post(f'/api/subnets/{s.id}/update/', json.dumps({
+        'name': 12345, 'vlan': {'bad': True}, 'description': ['x'],
+    }), content_type='application/json')
+    assert r.status_code == 200
+    s.refresh_from_db()
+    assert s.name == '12345'
+    assert s.vlan == ''
+    assert s.description == ''

@@ -12,7 +12,7 @@ const { pathToFileURL } = require('node:url');
 const apiToken = randomBytes(32).toString('hex');
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'naop', privileges: { secure: true, standard: true, supportFetchAPI: true, bypassCSP: true } },
+  { scheme: 'naop', privileges: { secure: true, standard: true, supportFetchAPI: true } },
 ]);
 
 const isDev = process.env.ELECTRON_DEV === '1';
@@ -21,6 +21,11 @@ const backendDir = app.isPackaged ? path.join(process.resourcesPath, 'backend') 
 const frontendDist = app.isPackaged ? path.join(process.resourcesPath, 'frontend', 'dist') : path.join(rootDir, 'frontend', 'dist');
 
 let backendProc = null;
+let backendPort = null;
+let backendStopping = false;
+let backendRestartTimer = null;
+let backendRestartAttempts = 0;
+let appQuitting = false;
 let mainWindow = null;
 
 function pickPort() {
@@ -74,7 +79,9 @@ function waitForHealth(port, timeoutMs = 30000) {
 }
 
 async function startBackend() {
-  const port = process.env.NAOP_PORT ? Number(process.env.NAOP_PORT) : await pickPort();
+  // 重启用同一端口，保证渲染进程持有的 apiBase 持续有效
+  const port = backendPort || (process.env.NAOP_PORT ? Number(process.env.NAOP_PORT) : await pickPort());
+  backendPort = port;
   const py = pythonExecutable();
   if (!fs.existsSync(py)) {
     throw new Error(`未找到 Python 解释器：${py}\n请先在 backend 目录执行 pip install -r requirements.txt`);
@@ -109,18 +116,54 @@ async function startBackend() {
   const appendLog = (chunk) => {
     logs = (logs + chunk.toString()).slice(-8192);
   };
-  backendProc.stdout.on('data', appendLog);
-  backendProc.stderr.on('data', appendLog);
-  backendProc.on('exit', (code) => {
-    if (code && code !== 0 && mainWindow && !mainWindow.isDestroyed()) {
-      dialog.showErrorBox('内嵌服务异常退出', `退出码：${code}\n\n${logs.slice(-1500)}`);
-    }
+  const proc = backendProc;
+  proc.stdout.on('data', appendLog);
+  proc.stderr.on('data', appendLog);
+  proc.on('exit', (code, signal) => {
+    if (backendProc === proc) backendProc = null;
+    if (backendStopping || appQuitting) return;
+    // 非主动停止：自动重启内嵌服务并通知渲染进程，避免窗口活着但所有 API 失效
+    scheduleBackendRestart(code, signal, logs);
   });
   await waitForHealth(port);
+  backendRestartAttempts = 0;
   return port;
 }
 
+function scheduleBackendRestart(code, signal, logs) {
+  if (appQuitting || backendStopping || backendRestartTimer) return;
+  if (backendRestartAttempts >= 5) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      dialog.showErrorBox('内嵌服务异常退出', `退出码：${code ?? signal}\n自动重启多次失败。\n\n${logs.slice(-1500)}`);
+    }
+    return;
+  }
+  backendRestartAttempts += 1;
+  const delay = Math.min(8000, 1000 * backendRestartAttempts);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('naop:backend-restarting', { attempt: backendRestartAttempts, delay });
+  }
+  backendRestartTimer = setTimeout(async () => {
+    backendRestartTimer = null;
+    try {
+      const port = await startBackend();
+      const apiBase = `http://127.0.0.1:${port}`;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('naop:backend-ready', apiBase);
+      }
+    } catch (err) {
+      scheduleBackendRestart('restart-failed', String(err && err.message || err), logs);
+    }
+  }, delay);
+  backendRestartTimer.unref?.();
+}
+
 function stopBackend() {
+  backendStopping = true;
+  if (backendRestartTimer) {
+    clearTimeout(backendRestartTimer);
+    backendRestartTimer = null;
+  }
   if (!backendProc) return;
   const proc = backendProc;
   backendProc = null;
@@ -155,7 +198,8 @@ async function createWindow(apiBase) {
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
-      additionalArguments: [`--naop-api=${apiBase}`, `--naop-token=${apiToken}`],
+      // token 不再通过渲染进程命令行传递（避免被本机其它进程读取），改为 preload 经 IPC 从主进程获取
+      additionalArguments: [`--naop-api=${apiBase}`],
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -171,7 +215,9 @@ async function createWindow(apiBase) {
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('naop://app/') && !url.startsWith('http://127.0.0.1:5173')) event.preventDefault();
+    const allowed = url.startsWith('naop://app/')
+      || (isDev && url.startsWith('http://127.0.0.1:5173'));
+    if (!allowed) event.preventDefault();
   });
   mainWindow.on('closed', () => { mainWindow = null; });
   return mainWindow;
@@ -188,6 +234,13 @@ async function silentCheckUpdate() {
     }
   } catch { /* 启动阶段静默失败，不打扰用户 */ }
 }
+
+// 渲染进程仅能通过 preload 的同步 IPC 获取 token，不再暴露在命令行参数里
+ipcMain.on('naop:get-token', (event) => {
+  const url = event.senderFrame?.url || event.sender?.getURL?.() || '';
+  const trusted = url.startsWith('naop://app/') || (isDev && url.startsWith('http://127.0.0.1:5173'));
+  event.returnValue = trusted ? apiToken : '';
+});
 
 ipcMain.handle('naop:update-info', () => updater.getInfo());
 ipcMain.handle('naop:update-initial', async () => {
@@ -256,8 +309,9 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  app.on('before-quit', stopBackend);
+  app.on('before-quit', () => { appQuitting = true; stopBackend(); });
   app.on('window-all-closed', () => {
+    appQuitting = true;
     stopBackend();
     app.quit();
   });

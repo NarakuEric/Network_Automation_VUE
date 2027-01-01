@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 from ..models import (
     Device, BackupRecord, _fmt_dt,
 )
+from .common import offload
 from ..utils import (
     backup_device_config,
     classify_connect_error,
@@ -79,6 +80,7 @@ def _delete_backup_file(rec):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_backup_run(request):
     try:
         body = json.loads(request.body)
@@ -222,11 +224,11 @@ def api_backup_delete(request):
 
     recs = list(BackupRecord.objects.filter(id__in=ids))
     count = len(recs)
-    for r in recs:
-        _delete_backup_file(r)
-
+    # 先删记录成功后再删磁盘文件，避免记录删除失败时备份文件已不可恢复
     with transaction.atomic():
         BackupRecord.objects.filter(id__in=ids).delete()
+    for r in recs:
+        _delete_backup_file(r)
     from ..audit import log_operation
     log_operation('backup', 'backup_delete', detail=f'删除 {count} 条备份记录')
     return JsonResponse({'ok': True, 'deleted': count})

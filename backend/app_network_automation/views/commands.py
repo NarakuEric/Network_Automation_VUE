@@ -8,6 +8,7 @@ from django.views.decorators.http import require_http_methods
 from ..models import (
     Device, CommandTemplate, CollectEvent, _fmt_dt,
 )
+from .common import offload, _safe_text
 from ..utils import (
     classify_connect_error,
     DISABLED_ALGORITHMS_FOR_LEGACY,
@@ -42,9 +43,9 @@ def api_command_add(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    name = (body.get('name') or '').strip()
-    command = (body.get('command') or '').strip()
-    vendor = (body.get('vendor') or '').strip()
+    name = _safe_text(body.get('name'))
+    command = _safe_text(body.get('command'))
+    vendor = _safe_text(body.get('vendor'))
 
     if not name or not command:
         return JsonResponse({'ok': False, 'error': '名称和命令必填'}, status=400)
@@ -56,8 +57,8 @@ def api_command_add(request):
         name=name,
         vendor=vendor,
         command=command,
-        category=(body.get('category') or '').strip(),
-        description=(body.get('description') or '').strip(),
+        category=_safe_text(body.get('category')),
+        description=_safe_text(body.get('description')),
         enabled=_to_bool(body.get('enabled'), True),
     )
     return JsonResponse({'ok': True, 'id': c.id})
@@ -78,22 +79,22 @@ def api_command_update(request, pk):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     if 'name' in body:
-        v = (body['name'] or '').strip()
+        v = _safe_text(body['name'])
         if v:
             c.name = v
     if 'vendor' in body:
-        v = (body['vendor'] or '').strip()
+        v = _safe_text(body['vendor'])
         if v not in ['', 'cisco', 'huawei', 'h3c', 'juniper', 'linux']:
             return JsonResponse({'ok': False, 'error': '厂商无效'}, status=400)
         c.vendor = v
     if 'command' in body:
-        v = (body['command'] or '').strip()
+        v = _safe_text(body['command'])
         if v:
             c.command = v
     if 'category' in body:
-        c.category = (body['category'] or '').strip()
+        c.category = _safe_text(body['category'])
     if 'description' in body:
-        c.description = (body['description'] or '').strip()
+        c.description = _safe_text(body['description'])
     if 'enabled' in body:
         c.enabled = _to_bool(body['enabled'], c.enabled)
     c.save()
@@ -143,7 +144,7 @@ def api_event_add(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    name = (body.get('name') or '').strip()
+    name = _safe_text(body.get('name'))
     command_ids = body.get('command_ids') or []
 
     if not name:
@@ -153,7 +154,7 @@ def api_event_add(request):
 
     e = CollectEvent.objects.create(
         name=name,
-        description=(body.get('description') or '').strip(),
+        description=_safe_text(body.get('description')),
         enabled=_to_bool(body.get('enabled'), True),
     )
     e.commands.set(CommandTemplate.objects.filter(id__in=command_ids))
@@ -175,11 +176,11 @@ def api_event_update(request, pk):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     if 'name' in body:
-        v = (body['name'] or '').strip()
+        v = _safe_text(body['name'])
         if v:
             e.name = v
     if 'description' in body:
-        e.description = (body['description'] or '').strip()
+        e.description = _safe_text(body['description'])
     if 'enabled' in body:
         e.enabled = _to_bool(body['enabled'], e.enabled)
     e.save()
@@ -226,6 +227,7 @@ def _exec_show_command(conn, command, device_type):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_collect_exec(request):
     from .backup import _save_backup_to_disk
     try:

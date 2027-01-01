@@ -53,6 +53,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { api } from '@/api';
+import { useRefresh } from '@/utils/refresh';
 
 const busy = ref(false);
 const result = ref(null);
@@ -69,12 +70,15 @@ async function run() {
   } finally { busy.value = false; }
 }
 
-onMounted(async () => {
+async function loadOids() {
   try {
     const res = await api.get('/api/oids/');
     oids.value = res.oids || [];
   } catch { /* OID 字典加载失败不影响手工输入 */ }
-});
+}
+
+useRefresh(loadOids);
+onMounted(loadOids);
 </script>
 
 <style scoped lang="scss">

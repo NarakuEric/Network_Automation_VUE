@@ -75,8 +75,10 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { api, okMessage } from '@/api';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 import DeviceSelect from '@/components/DeviceSelect.vue';
 
 const deviceId = ref(null);
@@ -122,7 +124,7 @@ async function save() {
   okMessage('已保存'); visible.value = false; load();
 }
 async function remove(ids) {
-  await ElMessageBox.confirm(`确认删除 ${ids.length} 个端口？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${ids.length} 个端口？`))) return;
   await api.post('/api/ports/delete/', { ids }); okMessage('已删除'); load();
 }
 async function collect() {
@@ -135,5 +137,6 @@ async function collect() {
   } finally { collecting.value = false; }
 }
 
+useRefresh(() => load());
 onMounted(load);
 </script>

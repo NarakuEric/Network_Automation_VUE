@@ -1,10 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const arg = process.argv.find((a) => a.startsWith('--naop-api='));
-const tokenArg = process.argv.find((a) => a.startsWith('--naop-token='));
 const apiBase = arg ? arg.slice('--naop-api='.length) : 'http://127.0.0.1:18765';
 const wsBase = apiBase.replace(/^http/, 'ws');
-const apiToken = tokenArg ? tokenArg.slice('--naop-token='.length) : '';
+// token 经主进程同步 IPC 获取，不再出现在渲染进程命令行中
+let apiToken = '';
+try { apiToken = ipcRenderer.sendSync('naop:get-token') || ''; } catch (_) { apiToken = ''; }
 
 contextBridge.exposeInMainWorld('naop', {
   apiBase,
@@ -12,6 +13,11 @@ contextBridge.exposeInMainWorld('naop', {
   apiToken,
   isDesktop: true,
   openExternal: (url) => ipcRenderer.invoke('naop:open-external', url),
+  onBackendRestart: (cb) => {
+    const l = (_e, p) => cb(p);
+    ipcRenderer.on('naop:backend-restarting', l);
+    return () => ipcRenderer.removeListener('naop:backend-restarting', l);
+  },
   update: {
     info: () => ipcRenderer.invoke('naop:update-info'),
     initial: () => ipcRenderer.invoke('naop:update-initial'),

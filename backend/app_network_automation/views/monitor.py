@@ -15,7 +15,10 @@ from ..utils import (
 from .common import _METRIC_SKIP_SECONDS
 
 def _refresh_device_metrics(device):
-    from .common import _metric_fail_check, _metric_fail_on_auth, _metric_fail_on_success
+    from .common import (
+        _metric_fail_check, _metric_fail_on_auth, _metric_fail_on_success,
+        _credential_error_mark, _credential_error_clear,
+    )
     skip, remaining = _metric_fail_check(device.id)
     if skip:
         logger.info(
@@ -40,13 +43,15 @@ def _refresh_device_metrics(device):
             '[metrics] %s (%s) 采集失败 [%s]: %s',
             device.name, device.ip_address, code, msg,
         )
-        if code == 'auth':
+        if code in ('auth', 'credential'):
+            if code == 'credential':
+                _credential_error_mark(device.id)
             tripped, count = _metric_fail_on_auth(device)
             if tripped:
                 logger.error(
-                    '[metrics] %s (%s) 连续 %d 次认证失败，'
-                    '熔断 %d 分钟。请立即检查数据库中的密码！',
-                    device.name, device.ip_address, count,
+                    '[metrics] %s (%s) 连续 %d 次凭据异常（%s），'
+                    '熔断 %d 分钟。请立即检查数据库中的密码 / 密钥！',
+                    device.name, device.ip_address, count, code,
                     _METRIC_SKIP_SECONDS // 60,
                 )
         return False
@@ -68,6 +73,7 @@ def _refresh_device_metrics(device):
         return False
 
     _metric_fail_on_success(device)
+    _credential_error_clear(device.id)
 
     device.cpu_usage = metrics.get('cpu')
     device.mem_usage = metrics.get('mem')

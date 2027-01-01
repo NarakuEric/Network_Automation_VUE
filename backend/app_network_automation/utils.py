@@ -69,7 +69,6 @@ paramiko.Transport._preferred_macs = _supported((
 ), _mac_info)
 
 # 老旧设备降级顺序：优先 DH group14 SHA1 / group-exchange SHA256，再回退现代算法
-_SSH_ALGO_LOCK = threading.RLock()
 _LEGACY_PREFERRED_KEX = (
     'diffie-hellman-group14-sha1',
     'diffie-hellman-group-exchange-sha256',
@@ -79,17 +78,30 @@ _LEGACY_PREFERRED_KEX = (
     'diffie-hellman-group14-sha256',
 ))
 
+# 每个线程独立的 KEX 偏好覆盖：不修改 paramiko 全局类属性，并发连接互不影响
+_SSH_KEX_OVERRIDE = threading.local()
+_ORIG_TRANSPORT_INIT = paramiko.Transport.__init__
+
+
+def _transport_init_with_kex_override(self, *args, **kwargs):
+    _ORIG_TRANSPORT_INIT(self, *args, **kwargs)
+    override = getattr(_SSH_KEX_OVERRIDE, 'preferred_kex', None)
+    if override:
+        self._preferred_kex = override
+
+
+paramiko.Transport.__init__ = _transport_init_with_kex_override
+
 
 @contextlib.contextmanager
 def _legacy_ssh_algorithms():
-    """仅在单次连接内切换到兼容旧设备的 KEX 顺序，避免全局污染并发连接。"""
-    with _SSH_ALGO_LOCK:
-        old = paramiko.Transport._preferred_kex
-        paramiko.Transport._preferred_kex = _LEGACY_PREFERRED_KEX
-        try:
-            yield
-        finally:
-            paramiko.Transport._preferred_kex = old
+    """仅在当前线程新建的连接上使用兼容旧设备的 KEX 顺序，避免影响并发连接的全局算法表。"""
+    previous = getattr(_SSH_KEX_OVERRIDE, 'preferred_kex', None)
+    _SSH_KEX_OVERRIDE.preferred_kex = _LEGACY_PREFERRED_KEX
+    try:
+        yield
+    finally:
+        _SSH_KEX_OVERRIDE.preferred_kex = previous
 
 
 def _patched_rsa_verify_ssh_sig(self, data, msg):
@@ -273,6 +285,9 @@ def _safe_ssh_connect(**kwargs):
 
 def classify_connect_error(exc):
     s = f'{type(exc).__name__}: {exc}'
+
+    if '设备密码解密失败' in s:
+        return 'credential', '设备密码无法解密（密钥已变更或密文损坏），请编辑设备重新录入密码'
 
     if isinstance(exc, NetmikoAuthenticationException) or 'Authentication' in s:
         return 'auth', '认证失败：用户名或密码错误'
@@ -1397,6 +1412,8 @@ def _save_config_on_conn(conn, dtype):
 def close_config_session(session_id):
     with _SESSION_LOCK:
         sess = _CONFIG_SESSIONS.pop(session_id, None)
+    with _SESSION_EXEC_GUARD:
+        _SESSION_EXEC_LOCKS.pop(session_id, None)
     if sess:
         try:
             sess['conn'].disconnect()
@@ -1537,22 +1554,25 @@ def snmp_query(ip, oid, version='2c', community='public',
     def elapsed_ms():
         return int((time.time() - start) * 1000)
 
+    # 统一校验 IP / OID（v1/v2c 与 v3 都需要），防止非法主机或命令行注入
+    import ipaddress
+    ip_clean = str(ip).strip()
+    try:
+        ipaddress.ip_address(ip_clean)
+    except ValueError:
+        return {'ok': False, 'error': '目标 IP 格式无效', 'elapsed': elapsed_ms()}
+    if not re.match(r'^\.?\d+(?:\.\d+)+\.?$', str(oid).strip()):
+        return {'ok': False, 'error': 'OID 格式无效（需为数字点分形式）', 'elapsed': elapsed_ms()}
+
     # v1/v2c：纯 Python 标准库 BER 编解码，EXE 内无需 net-snmp 或第三方依赖
     if str(version) != '3':
         return _snmp_v1v2c_query(
-            ip, oid, version=version, community=community,
+            ip_clean, oid, version=version, community=community,
             operation=operation, timeout=timeout, retries=retries,
             start=start,
         )
 
-    # v3：严格校验 IP/OID，防止以 '-' 开头的参数被解析为命令行选项
-    import ipaddress
-    try:
-        ipaddress.ip_address(str(ip).strip())
-    except ValueError:
-        return {'ok': False, 'error': '目标 IP 格式无效', 'elapsed': elapsed_ms()}
-    if not re.match(r'^\.?\d+(?:\.\d+)+$', str(oid).strip()):
-        return {'ok': False, 'error': 'OID 格式无效（需为数字点分形式）', 'elapsed': elapsed_ms()}
+    # v3：安全级别与协议白名单校验
     if v3_level not in ('noAuthNoPriv', 'authNoPriv', 'authPriv'):
         return {'ok': False, 'error': 'SNMPv3 安全级别无效', 'elapsed': elapsed_ms()}
     if v3_auth_proto not in ('MD5', 'SHA', 'SHA-224', 'SHA-256', 'SHA-384', 'SHA-512'):
@@ -1560,20 +1580,44 @@ def snmp_query(ip, oid, version='2c', community='public',
     if v3_priv_proto not in ('DES', 'AES', 'AES-192', 'AES-256'):
         return {'ok': False, 'error': 'SNMPv3 加密协议无效', 'elapsed': elapsed_ms()}
 
-    # v3：若本机装有 net-snmp 则沿用命令行，否则给出明确提示
+    # v3：凭据写入 0600 临时 snmp.conf（通过 SNMPCONFPATH 指定），避免密码出现在进程命令行
+    import os as _os
+    import shutil as _shutil
+    import tempfile as _tempfile
     bin_name = 'snmpwalk' if operation == 'walk' else ('snmpgetnext' if operation == 'getnext' else 'snmpget')
-    cmd = [bin_name, '-v', '3', '-l', v3_level, '-u', v3_user or '']
-    if v3_level in ('authNoPriv', 'authPriv'):
-        cmd += ['-a', v3_auth_proto, '-A', v3_auth_pass or '']
-    if v3_level == 'authPriv':
-        cmd += ['-x', v3_priv_proto, '-X', v3_priv_pass or '']
-    cmd += ['-t', str(max(1, min(10, int(timeout)))), '-r', str(max(0, min(3, int(retries)))), '-On', f'{ip}:161', oid]
+    conf_dir = _tempfile.mkdtemp(prefix='naop-snmp-')
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout * (retries + 1) + 5)
-    except FileNotFoundError:
-        return {'ok': False, 'error': f'SNMPv3 需要本机安装 net-snmp（{bin_name}）；SNMP v1/v2c 内置无需安装'}
-    except subprocess.TimeoutExpired:
-        return {'ok': False, 'error': f'Timeout：设备 {ip} 无响应（检查 IP / 用户 / ACL / 防火墙）', 'elapsed': elapsed_ms()}
+        conf_lines = [
+            f'defSecurityName {v3_user or ""}',
+            f'defSecurityLevel {v3_level}',
+            f'defAuthType {v3_auth_proto}',
+            f'defPrivType {v3_priv_proto}',
+        ]
+        if v3_auth_pass:
+            conf_lines.append(f'defAuthPassphrase {v3_auth_pass}')
+        if v3_priv_pass:
+            conf_lines.append(f'defPrivPassphrase {v3_priv_pass}')
+        conf_path = _os.path.join(conf_dir, 'snmp.conf')
+        fd = _os.open(conf_path, _os.O_WRONLY | _os.O_CREAT | _os.O_TRUNC, 0o600)
+        with _os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(conf_lines) + '\n')
+        env = dict(_os.environ)
+        env['SNMPCONFPATH'] = conf_dir
+        cmd = [
+            bin_name, '-v', '3', '-l', v3_level,
+            '-t', str(max(1, min(10, int(timeout)))),
+            '-r', str(max(0, min(3, int(retries)))),
+            '-On', f'{ip_clean}:161', oid,
+        ]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True,
+                                    timeout=timeout * (retries + 1) + 5, env=env)
+        except FileNotFoundError:
+            return {'ok': False, 'error': f'SNMPv3 需要本机安装 net-snmp（{bin_name}）；SNMP v1/v2c 内置无需安装'}
+        except subprocess.TimeoutExpired:
+            return {'ok': False, 'error': f'Timeout：设备 {ip} 无响应（检查 IP / 用户 / ACL / 防火墙）', 'elapsed': elapsed_ms()}
+    finally:
+        _shutil.rmtree(conf_dir, ignore_errors=True)
 
     if result.returncode != 0:
         return {'ok': False, 'error': _friendly_snmp_error((result.stderr or result.stdout or '').strip(), ip, version, v3_user), 'elapsed': elapsed_ms()}
@@ -2418,13 +2462,13 @@ def _parse_h3c_lldp(text):
 _TOPO_CACHE = {'data': None, 'ts': 0}
 _TOPO_TTL = 3600
 _TOPO_BUILD_LOCK = threading.Lock()
+_TOPO_REFRESHING = threading.Event()
 
 
 def invalidate_topology_cache():
-    """设备增删改或 IP 变更后立即失效拓扑缓存。"""
-    with _TOPO_BUILD_LOCK:
-        _TOPO_CACHE['data'] = None
-        _TOPO_CACHE['ts'] = 0
+    """设备增删改或 IP 变更后立即失效拓扑缓存（仅替换缓存引用，不等待正在进行的构建）。"""
+    _TOPO_CACHE['data'] = None
+    _TOPO_CACHE['ts'] = 0
 
 
 def _device_status(d):
@@ -2524,12 +2568,43 @@ def _lookup_intf_rate(intf_rates, port):
     return {}
 
 
+def _refresh_topology_async():
+    """后台重建拓扑缓存；同一时刻最多一个刷新线程。"""
+    if _TOPO_REFRESHING.is_set():
+        return
+
+    def _run():
+        try:
+            build_topology(force=True)
+        except Exception as e:
+            logger.warning('[topo] 后台刷新失败: %s', e)
+        finally:
+            _TOPO_REFRESHING.clear()
+
+    _TOPO_REFRESHING.set()
+    threading.Thread(target=_run, daemon=True, name='naop-topo-refresh').start()
+
+
 def build_topology(force=False):
+    """读取拓扑数据。
+
+    - 非 force 且缓存有效：直接返回，不加构建锁；
+    - 非 force 且缓存过期：立即返回旧缓存并后台异步重建，避免普通页面请求被强制采集长时间挂起；
+    - force（后台任务）：串行重建并原子替换缓存引用。
+    """
     now = time.time()
+    cached = _TOPO_CACHE['data']
+    if not force:
+        if cached and now - _TOPO_CACHE['ts'] < _TOPO_TTL:
+            return cached
+        if cached:
+            _refresh_topology_async()
+            return cached
     with _TOPO_BUILD_LOCK:
-        if not force and _TOPO_CACHE['data'] and now - _TOPO_CACHE['ts'] < _TOPO_TTL:
-            return _TOPO_CACHE['data']
-        return _build_topology_locked(now)
+        latest = _TOPO_CACHE['data']
+        if not force and latest and time.time() - _TOPO_CACHE['ts'] < _TOPO_TTL:
+            return latest
+        return _build_topology_locked(time.time())
 
 
 def _build_topology_locked(now):

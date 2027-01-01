@@ -1,3 +1,4 @@
+import logging
 import os
 import threading
 import time
@@ -13,6 +14,8 @@ from .views import (
     _probe_device_alive,
     _refresh_device_metrics,
 )
+
+logger = logging.getLogger(__name__)
 
 _LOCK_FILE_PATH = os.path.join(tempfile.gettempdir(), 'net_autoops_tasks.lock')
 _lock_file_handle = None
@@ -43,7 +46,7 @@ def _acquire_lock():
 
 
 def heartbeat_worker():
-    print("[后台任务] 心跳探测线程已启动（全量探活）...")
+    logger.info("[后台任务] 心跳探测线程已启动（全量探活）")
     while True:
         try:
             devices = list(Device.objects.filter(is_managed=True, ip_address__isnull=False))
@@ -68,7 +71,7 @@ def heartbeat_worker():
                         monitor_updated=timezone.now(),
                     )
         except Exception as e:
-            print(f"[后台任务] 心跳探测异常: {e}")
+            logger.warning("[后台任务] 心跳探测异常: %s", e)
         finally:
             connection.close()
 
@@ -76,7 +79,7 @@ def heartbeat_worker():
 
 
 def metrics_worker():
-    print("[后台任务] 指标采集线程已启动（含认证失败熔断保护）...")
+    logger.info("[后台任务] 指标采集线程已启动（含认证失败熔断保护）")
     while True:
         try:
             devices = list(Device.objects.filter(is_managed=True))
@@ -95,15 +98,15 @@ def metrics_worker():
                             fail_cnt += 1
                     except Exception as e:
                         fail_cnt += 1
-                        print(f"[后台任务] 指标采集线程异常: {e}")
+                        logger.warning("[后台任务] 指标采集线程异常: %s", e)
 
             if devices:
-                print(
-                    f"[后台任务] 指标采集完成：成功 {ok_cnt} / 失败 {fail_cnt} / "
-                    f"共 {len(devices)} 台"
+                logger.info(
+                    "[后台任务] 指标采集完成：成功 %d / 失败 %d / 共 %d 台",
+                    ok_cnt, fail_cnt, len(devices),
                 )
         except Exception as e:
-            print(f"[后台任务] 指标采集异常: {e}")
+            logger.warning("[后台任务] 指标采集异常: %s", e)
         finally:
             connection.close()
 
@@ -116,7 +119,7 @@ def cleanup_worker():
     """
     from .models import DeviceMetricsHistory
 
-    print("[后台任务] 历史数据清理线程已启动（每 1 小时）...")
+    logger.info("[后台任务] 历史数据清理线程已启动（每 1 小时）")
     time.sleep(60)
 
     while True:
@@ -139,9 +142,9 @@ def cleanup_worker():
                 time.sleep(0.1)
 
             if total:
-                print(f"[清理] 删除 {total} 条 30 天前监控历史")
+                logger.info("[清理] 删除 %d 条 30 天前监控历史", total)
         except Exception as e:
-            print(f"[后台任务] 历史数据清理异常: {e}")
+            logger.warning("[后台任务] 历史数据清理异常: %s", e)
         finally:
             connection.close()
 
@@ -153,10 +156,10 @@ def start_background_tasks():
     if os.environ.get('RUN_MAIN') == 'false':
         return
     if not _acquire_lock():
-        print("[后台任务] 检测到已有其他进程在运行后台任务，本进程将不重复启动。")
+        logger.info("[后台任务] 检测到已有其他进程在运行后台任务，本进程将不重复启动")
         return
 
-    print("[后台任务] 成功获取文件锁，开始启动后台守护线程...")
+    logger.info("[后台任务] 成功获取文件锁，开始启动后台守护线程")
 
     t1 = threading.Thread(target=heartbeat_worker, daemon=True)
     t1.start()

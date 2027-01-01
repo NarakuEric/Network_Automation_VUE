@@ -14,7 +14,8 @@ from ..models import (
     Device, Subnet, IPRecord,
     IPChangeLog, _fmt_dt,
 )
-from .common import VALID_IP_STATUS
+from .common import VALID_IP_STATUS, _safe_text
+from .common import offload
 
 @require_http_methods(['GET'])
 def api_subnet_list(request):
@@ -29,7 +30,7 @@ def api_subnet_add(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    cidr = (body.get('cidr') or '').strip()
+    cidr = _safe_text(body.get('cidr'))
     if not cidr:
         return JsonResponse({'ok': False, 'error': '网段必填'}, status=400)
 
@@ -45,11 +46,11 @@ def api_subnet_add(request):
     try:
         s = Subnet.objects.create(
             cidr=cidr,
-            name=(body.get('name') or '').strip(),
-            vlan=(body.get('vlan') or '').strip(),
-            gateway=(body.get('gateway') or '').strip(),
-            location=(body.get('location') or '').strip(),
-            description=(body.get('description') or '').strip(),
+            name=_safe_text(body.get('name')),
+            vlan=_safe_text(body.get('vlan')),
+            gateway=_safe_text(body.get('gateway')),
+            location=_safe_text(body.get('location')),
+            description=_safe_text(body.get('description')),
         )
     except IntegrityError:
         return JsonResponse(
@@ -73,10 +74,10 @@ def api_subnet_update(request, subnet_id):
 
     for f in ('name', 'vlan', 'gateway', 'location', 'description'):
         if f in body:
-            setattr(s, f, (body[f] or '').strip())
+            setattr(s, f, _safe_text(body[f]))
 
     if 'cidr' in body and body['cidr']:
-        new_cidr = body['cidr'].strip()
+        new_cidr = _safe_text(body['cidr'])
         try:
             net = ipaddress.ip_network(new_cidr, strict=False)
             if new_cidr != s.cidr and Subnet.objects.filter(cidr=new_cidr).exists():
@@ -192,11 +193,11 @@ def api_ip_add(request):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     subnet_id = body.get('subnet_id')
-    ip = (body.get('ip') or '').strip()
+    ip = _safe_text(body.get('ip'))
     if not subnet_id or not ip:
         return JsonResponse({'ok': False, 'error': '网段和 IP 必填'}, status=400)
 
-    status = (body.get('status') or 'used').strip()
+    status = _safe_text(body.get('status')) or 'used'
     if status not in VALID_IP_STATUS:
         return JsonResponse({'ok': False, 'error': 'IP 状态无效'}, status=400)
 
@@ -227,10 +228,10 @@ def api_ip_add(request):
             ip=ip,
             status=status,
             device=device,
-            mac=(body.get('mac') or '').strip(),
-            hostname=(body.get('hostname') or '').strip(),
-            user=(body.get('user') or '').strip(),
-            description=(body.get('description') or '').strip(),
+            mac=_safe_text(body.get('mac')),
+            hostname=_safe_text(body.get('hostname')),
+            user=_safe_text(body.get('user')),
+            description=_safe_text(body.get('description')),
         )
     except IntegrityError:
         return JsonResponse({'ok': False, 'error': f'IP {ip} 已存在'}, status=400)
@@ -252,16 +253,16 @@ def api_ip_update(request, ip_id):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     changes = []
-    if 'status' in body and body['status'] != rec.status:
-        changes.append(('status', rec.status, body['status']))
-    if 'hostname' in body and (body['hostname'] or '').strip() != rec.hostname:
-        changes.append(('hostname', rec.hostname, (body['hostname'] or '').strip()))
-    if 'mac' in body and (body['mac'] or '').strip() != rec.mac:
-        changes.append(('mac', rec.mac, (body['mac'] or '').strip()))
-    if 'user' in body and (body['user'] or '').strip() != rec.user:
-        changes.append(('user', rec.user, (body['user'] or '').strip()))
-    if 'description' in body and (body['description'] or '').strip() != rec.description:
-        changes.append(('description', rec.description, (body['description'] or '').strip()))
+    if 'status' in body and _safe_text(body['status']) != rec.status:
+        changes.append(('status', rec.status, _safe_text(body['status'])))
+    if 'hostname' in body and _safe_text(body['hostname']) != rec.hostname:
+        changes.append(('hostname', rec.hostname, _safe_text(body['hostname'])))
+    if 'mac' in body and _safe_text(body['mac']) != rec.mac:
+        changes.append(('mac', rec.mac, _safe_text(body['mac'])))
+    if 'user' in body and _safe_text(body['user']) != rec.user:
+        changes.append(('user', rec.user, _safe_text(body['user'])))
+    if 'description' in body and _safe_text(body['description']) != rec.description:
+        changes.append(('description', rec.description, _safe_text(body['description'])))
     if 'device_id' in body:
         new_dev = str(body['device_id'] or '')
         old_dev = str(rec.device_id or '')
@@ -269,14 +270,14 @@ def api_ip_update(request, ip_id):
             changes.append(('device_id', old_dev, new_dev))
 
     if 'status' in body:
-        s = (body['status'] or '').strip()
+        s = _safe_text(body['status'])
         if s not in VALID_IP_STATUS:
             return JsonResponse({'ok': False, 'error': 'IP状态无效'}, status=400)
         rec.status = s
-    if 'mac' in body:         rec.mac = (body['mac'] or '').strip()
-    if 'hostname' in body:    rec.hostname = (body['hostname'] or '').strip()
-    if 'user' in body:        rec.user = (body['user'] or '').strip()
-    if 'description' in body: rec.description = (body['description'] or '').strip()
+    if 'mac' in body:         rec.mac = _safe_text(body['mac'])
+    if 'hostname' in body:    rec.hostname = _safe_text(body['hostname'])
+    if 'user' in body:        rec.user = _safe_text(body['user'])
+    if 'description' in body: rec.description = _safe_text(body['description'])
 
     if 'device_id' in body:
         if body['device_id']:
@@ -324,9 +325,9 @@ def api_ip_batch_add(request):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     subnet_id = body.get('subnet_id')
-    start_ip = (body.get('start_ip') or '').strip()
-    end_ip = (body.get('end_ip') or '').strip()
-    status = (body.get('status') or 'used').strip()
+    start_ip = _safe_text(body.get('start_ip'))
+    end_ip = _safe_text(body.get('end_ip'))
+    status = _safe_text(body.get('status')) or 'used'
 
     if status not in VALID_IP_STATUS:
         return JsonResponse({'ok': False, 'error': f'状态无效：{status}'}, status=400)
@@ -360,7 +361,7 @@ def api_ip_batch_add(request):
         return JsonResponse(
             {'ok': False, 'error': '一次最多添加 1024 个 IP'}, status=400)
 
-    desc = (body.get('description') or '').strip()
+    desc = _safe_text(body.get('description'))
     created = 0
     skipped = 0
     first_rec = None
@@ -400,7 +401,8 @@ def api_ip_import(request):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     subnet_id = body.get('subnet_id')
-    content = body.get('content') or ''
+    content = body.get('content')
+    content = content if isinstance(content, str) else ''
     if not subnet_id or not content.strip():
         return JsonResponse({'ok': False, 'error': '缺少参数'}, status=400)
 
@@ -477,6 +479,7 @@ def api_ip_import(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_ip_scan(request):
     """
     POST /api/ips/scan/
@@ -490,7 +493,7 @@ def api_ip_scan(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    targets = (body.get('targets') or '').strip()
+    targets = _safe_text(body.get('targets'))
     if not targets:
         return JsonResponse({'ok': False, 'error': '请输入扫描目标'}, status=400)
 
@@ -544,7 +547,18 @@ def api_ip_scan(request):
         try:
             subnet = Subnet.objects.get(id=subnet_id)
             now = timezone.now()
+            try:
+                subnet_net = ipaddress.ip_network(subnet.cidr, strict=False)
+            except ValueError:
+                subnet_net = None
             for ip in alive:
+                # 只登记属于所选网段的存活 IP，避免把扫描目标里其它网段误挂到本网段
+                if subnet_net is not None:
+                    try:
+                        if ipaddress.ip_address(ip) not in subnet_net:
+                            continue
+                    except ValueError:
+                        continue
                 rec = IPRecord.objects.filter(ip=ip).first()
 
                 if rec is None:

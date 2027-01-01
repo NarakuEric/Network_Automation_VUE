@@ -81,7 +81,7 @@
         </div>
       </el-header>
       <el-main class="main">
-        <router-view :key="route.path + '-' + store.refreshKey" />
+        <router-view :key="route.path" />
       </el-main>
     </el-container>
     <TerminalDialog />
@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import { InfoFilled, Search } from '@element-plus/icons-vue';
 import { api } from './api';
 import { useAppStore } from './store/app';
@@ -154,8 +155,19 @@ const activeGroupTitle = computed(() => {
 });
 
 watch(keyword, () => { menuVersion.value += 1; });
-onMounted(() => { checkHealth(); healthTimer = setInterval(checkHealth, 30000); });
-onBeforeUnmount(() => clearInterval(healthTimer));
+let offBackendRestart: (() => void) | undefined;
+onMounted(() => {
+  checkHealth();
+  healthTimer = setInterval(checkHealth, 30000);
+  offBackendRestart = window.naop?.onBackendRestart?.(() => {
+    serviceOk.value = false;
+    ElMessage.warning('本机服务异常退出，正在自动重启…');
+  });
+});
+onBeforeUnmount(() => {
+  clearInterval(healthTimer);
+  offBackendRestart?.();
+});
 </script>
 
 <style scoped lang="scss">

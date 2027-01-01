@@ -53,8 +53,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { api, http, okMessage } from '@/api';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 import { saveAs } from 'file-saver';
 import DeviceSelect from '@/components/DeviceSelect.vue';
 import DiffDialog from '@/components/DiffDialog.vue';
@@ -97,6 +99,8 @@ async function load(p = page.value) {
   finally { loading.value = false; }
 }
 
+useRefresh(() => load());
+
 async function view(row) {
   const res = await api.get(`/api/backups/${row.id}/`);
   viewTitle.value = row.filename;
@@ -111,14 +115,14 @@ async function download(row) {
 }
 
 async function remove() {
-  await ElMessageBox.confirm(`确认删除 ${ids.value.length} 条备份记录及文件？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${ids.value.length} 条备份记录及文件？`))) return;
   await api.post('/api/backups/delete/', { ids: ids.value });
   okMessage('已删除');
   load();
 }
 
 async function removeOne(row) {
-  await ElMessageBox.confirm(`确认删除 ${row.filename}？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${row.filename}？`))) return;
   await api.post('/api/backups/delete/', { ids: [row.id] });
   okMessage('已删除');
   load();

@@ -25,6 +25,7 @@ declare global {
     isDesktop: boolean;
     update?: NaopUpdateBridge;
     openExternal?: (url: string) => any;
+    onBackendRestart?: (cb: (info: { attempt: number; delay: number }) => void) => () => void;
   }
 
   interface Window {

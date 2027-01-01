@@ -52,6 +52,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { saveAs } from 'file-saver';
 import { api } from '@/api';
+import { useRefresh } from '@/utils/refresh';
 import EChart from '@/components/EChart.vue';
 
 const exporting = ref(false);
@@ -129,6 +130,7 @@ const topOption = computed(() => ({
   ],
 }));
 
+useRefresh(load);
 onMounted(() => { load(); timer = setInterval(load, 30000); });
 onBeforeUnmount(() => clearInterval(timer));
 </script>

@@ -120,8 +120,8 @@ STATIC_URL = 'static/'
 
 # 备份文件与数据库同生命周期，均位于 userData，避免覆盖升级或权限不足时丢失
 MEDIA_URL = '/media/'
+# 目录在首次写入备份时按需创建，避免 settings 导入期对只读/测试环境产生副作用
 MEDIA_ROOT = Path(os.environ.get('NAOP_MEDIA_ROOT') or (Path(NAOP_DATA_DIR) / 'media'))
-MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -139,6 +139,9 @@ LOGGING = {
     'formatters': {
         'naop': {'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s'},
     },
+    'filters': {
+        'redact_token': {'()': 'network_automation.log_filters.RedactTokenFilter'},
+    },
     'handlers': {
         'file': {
             'class': 'logging.handlers.RotatingFileHandler',
@@ -147,6 +150,7 @@ LOGGING = {
             'backupCount': 5,
             'encoding': 'utf-8',
             'formatter': 'naop',
+            'filters': ['redact_token'],
         },
     },
     'root': {'handlers': ['file'], 'level': 'INFO'},

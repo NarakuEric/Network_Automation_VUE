@@ -1,6 +1,6 @@
 <template>
   <!-- 全局 SSH 终端：跨页面常驻，最小化后收为右下角悬浮胶囊 -->
-  <div v-if="store.terminal.visible" class="term-mask" :class="{ 'shell-light': !shellDark }" @click.self="store.minimizeTerminal()">
+  <div v-show="store.terminal.visible" class="term-mask" :class="{ 'shell-light': !shellDark }" @click.self="store.minimizeTerminal()">
     <div class="term-modal" :class="{ fullscreen: store.terminal.fullscreen }">
       <div class="term-header">
         <div class="term-tabs">
@@ -39,7 +39,7 @@
 
       <div v-if="searchOpen" class="term-search-bar">
         <el-input v-model="searchText" size="small" clearable placeholder="在输出中查找…"
-          style="width:260px" @input="doSearch" @keyup.enter="doSearch(true)">
+          style="width:260px" @input="doSearch" @keyup.enter="findNext">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <el-button size="small" @click="findPrev">上一个</el-button>
@@ -189,10 +189,15 @@ function themeOptions() {
   };
 }
 
+const HIGHLIGHT_MAX_CHARS = 8192;
+
 function highlightOutput(text) {
   if (!text) return '';
+  const str = String(text);
+  // 大段回显（show tech-support / 整份配置）跳过正则着色，避免主线程卡顿
+  if (str.length > HIGHLIGHT_MAX_CHARS) return str;
   const tokens = [];
-  let html = String(text).replace(/\x1b\[[0-9;]*m/g, (m) => { tokens.push(m); return `@@T${tokens.length - 1}@@`; });
+  let html = str.replace(/\x1b\[[0-9;]*m/g, (m) => { tokens.push(m); return `@@T${tokens.length - 1}@@`; });
   const mark = (re, ansi) => {
     html = html.replace(re, (m) => { tokens.push(ansi + m + ANSI.reset); return `@@T${tokens.length - 1}@@`; });
   };
@@ -341,7 +346,7 @@ function connectWs(inst) {
   ws.onclose = (e) => {
     inst.ready = false;
     updateReady();
-    if (inst.destroyed || !store.terminal.visible) return;
+    if (inst.destroyed) return;
     if (inst.authFailed || e.code === 4001 || e.code === 4002 || e.code === 4003) return;
     if (inst.reconnect < 3) {
       inst.reconnect += 1;
@@ -436,15 +441,14 @@ function fit() {
   });
 }
 
-// 统一同步实例与 DOM / 可见性，flush:'post' 保证容器 ref 已就绪，彻底避免首次打开竞态
+// 统一同步实例与 DOM：最小化仅隐藏 DOM（v-show），保留 SSH 会话、xterm 与 scrollback；
+// 只有会话真正关闭（从 store 移除）时才销毁实例。
 function syncInstances() {
-  if (!store.terminal.visible) {
-    for (const id of Array.from(instances.keys())) disposeInstance(id);
-    return;
+  const alive = new Set(store.terminal.sessions.map((s) => s.id));
+  for (const id of Array.from(instances.keys())) {
+    if (!alive.has(id)) disposeInstance(id);
   }
-  for (const [id] of instances) {
-    if (!store.terminal.sessions.some((s) => s.id === id)) disposeInstance(id);
-  }
+  if (!store.terminal.visible) return;
   for (const s of store.terminal.sessions) createInstance(s);
   updateReady();
   fit();
@@ -464,13 +468,15 @@ function applyAppearance() {
   fit();
 }
 
-function doSearch(next = false) {
+function doSearch() {
   const inst = getActiveInst();
   if (!inst || !searchText.value) return;
-  if (next) inst.searchAddon.findNext(searchText.value);
-  else inst.searchAddon.findNext(searchText.value);
+  inst.searchAddon.findNext(searchText.value);
 }
-function findNext() { doSearch(true); }
+function findNext() {
+  const inst = getActiveInst();
+  if (inst && searchText.value) inst.searchAddon.findNext(searchText.value);
+}
 function findPrev() {
   const inst = getActiveInst();
   if (inst && searchText.value) inst.searchAddon.findPrevious(searchText.value);

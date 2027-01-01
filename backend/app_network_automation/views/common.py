@@ -1,3 +1,4 @@
+import functools
 import re
 import threading
 import time
@@ -5,11 +6,36 @@ from datetime import timedelta
 from decimal import Decimal
 import logging
 logger = logging.getLogger(__name__)
+from asgiref.sync import sync_to_async
+from django.db import connection
 from django.http import JsonResponse
 from django.utils import timezone
 from ..models import (
     Device, _fmt_dt,
 )
+
+
+def offload(fn):
+    """把同步阻塞视图放到独立工作线程执行。
+
+    Django ASGI 默认把所有同步视图放进同一个 thread-sensitive 线程，
+    任一 SSH/SNMP 长请求都会阻塞全部 API；加本装饰器后阻塞工作转移到工作线程池，
+    请求线程只负责等待结果。
+    """
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        def _run():
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                try:
+                    connection.close()
+                except Exception:
+                    pass
+
+        return await sync_to_async(_run, thread_sensitive=False)()
+
+    return wrapper
 ALLOWED_NETMIKO_TYPES = {
     '',
     'cisco_ios', 'cisco_xe', 'cisco_xr', 'cisco_nxos',
@@ -84,6 +110,17 @@ def _to_bool(v, default=False):
     return bool(v)
 
 
+def _safe_text(v):
+    """把任意 JSON 字段安全转换为去首尾空白的字符串，非标量一律视为空串。"""
+    if v is None or isinstance(v, bool):
+        return ''
+    if isinstance(v, str):
+        return v.strip()
+    if isinstance(v, (int, float)):
+        return str(v).strip()
+    return ''
+
+
 def _safe_int(v, default=None, lo=None, hi=None):
     if v is None or (isinstance(v, str) and not v.strip()):
         return default
@@ -126,6 +163,25 @@ def _metric_fail_on_auth(device):
 def _metric_fail_on_success(device):
     with _METRIC_FAIL_LOCK:
         _METRIC_FAIL_STATE.pop(device.id, None)
+    _credential_error_clear(device.id)
+
+
+_CREDENTIAL_ERRORS = set()
+
+
+def _credential_error_mark(device_id):
+    with _METRIC_FAIL_LOCK:
+        _CREDENTIAL_ERRORS.add(device_id)
+
+
+def _credential_error_clear(device_id):
+    with _METRIC_FAIL_LOCK:
+        _CREDENTIAL_ERRORS.discard(device_id)
+
+
+def _is_credential_error(device_id):
+    with _METRIC_FAIL_LOCK:
+        return device_id in _CREDENTIAL_ERRORS
 
 
 def _compute_device_status(d):
@@ -184,6 +240,7 @@ def device_to_dict(d):
         'status': status,
         'monitor_updated': updated,
         'has_password': bool(d.password_enc),
+        'credential_error': _is_credential_error(d.id),
         'is_managed': bool(d.is_managed),
         'is_simulator': bool(d.is_simulator),
     }

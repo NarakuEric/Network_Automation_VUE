@@ -2,7 +2,11 @@ import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import ElementPlus from 'element-plus';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
-import * as ElementPlusIconsVue from '@element-plus/icons-vue';
+import {
+  Aim, Clock, Coin, Collection, Connection, Cpu, DataBoard, Document, DocumentCopy, Download,
+  Expand, Fold, FolderOpened, FullScreen, Grid, Link, List, Loading, Minus, Monitor, Moon,
+  Odometer, Plus, Refresh, Search, Share, Sunny, Tickets, Tools, TrendCharts, Upload, UploadFilled,
+} from '@element-plus/icons-vue';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 import '@xterm/xterm/css/xterm.css';
@@ -26,7 +30,13 @@ const pinia = createPinia();
 app.use(pinia);
 app.use(router);
 app.use(ElementPlus, { locale: zhCn });
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+// 仅按需注册实际用到的图标，保留 tree-shaking（路由 meta / 菜单分组 / 动态切换共 32 个）
+const GLOBAL_ICONS = {
+  Aim, Clock, Coin, Collection, Connection, Cpu, DataBoard, Document, DocumentCopy, Download,
+  Expand, Fold, FolderOpened, FullScreen, Grid, Link, List, Loading, Minus, Monitor, Moon,
+  Odometer, Plus, Refresh, Search, Share, Sunny, Tickets, Tools, TrendCharts, Upload, UploadFilled,
+};
+for (const [key, component] of Object.entries(GLOBAL_ICONS)) {
   app.component(key, component);
 }
 useAppStore().applyTheme();

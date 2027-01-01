@@ -48,6 +48,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api';
+import { useRefresh } from '@/utils/refresh';
 import EChart from '@/components/EChart.vue';
 
 const rows = ref([]);
@@ -105,6 +106,7 @@ const trendOption = computed(() => ({
   ],
 }));
 
+useRefresh(() => { load(); loadHistory(); });
 onMounted(() => {
   load();
   refreshTimer = setInterval(() => {

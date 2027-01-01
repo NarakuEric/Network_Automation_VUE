@@ -81,7 +81,7 @@
       </el-form>
       <template #footer>
         <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="save">{{ saving ? '正在连接设备识别…' : '保存' }}</el-button>
       </template>
     </el-dialog>
 
@@ -179,10 +179,12 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { saveAs } from 'file-saver';
 import { api, okMessage } from '@/api';
 import { useAppStore } from '@/store/app';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 
 const store = useAppStore();
 const typeLabel = { router: '路由器', switch: '交换机', firewall: '防火墙', ac: '无线控制器', server: '服务器' };
@@ -266,7 +268,7 @@ async function save() {
       okMessage('设备已更新');
     } else {
       await api.post('/api/devices/add/', payload);
-      okMessage('设备已添加，正在后台识别');
+      okMessage('设备已添加并完成识别');
     }
     formVisible.value = false;
     load(1);
@@ -274,7 +276,7 @@ async function save() {
 }
 
 async function remove(ids) {
-  await ElMessageBox.confirm(`确认删除 ${ids.length} 台设备？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${ids.length} 台设备？`))) return;
   await api.post('/api/devices/delete/', { ids });
   okMessage('已删除');
   load();
@@ -354,7 +356,7 @@ async function runScan() {
 
 function exportScanCsv() {
   const lines = ['ip,username,password,port,device_category,device_type'];
-  scanResult.value.forEach((r) => lines.push(`${r.ip},,,, ,`));
+  scanResult.value.forEach((r) => lines.push(`${r.ip},,,,auto,`));
   downloadCsv(`scan_result_${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'));
 }
 
@@ -362,33 +364,41 @@ async function batchAddFromScan() {
   const ips = selectedScanIps.value;
   if (!ips.length) return ElMessage.warning('请选择至少一台设备');
   if (!batchAdd.username.trim() || !batchAdd.password) return ElMessage.warning('请输入用户名与密码');
-  const ok = await ElMessageBox.confirm(`确定添加 ${ips.length} 台设备吗？`, '确认批量添加', { type: 'info' });
+  const ok = await confirmBox(`确定添加 ${ips.length} 台设备吗？`, '确认批量添加', { type: 'info' });
   if (!ok) return;
   scanVisible.value = false;
   progressVisible.value = true;
   batchAdding.value = true;
   batchProgress.value = ips.map((ip) => ({ ip, state: 'pending', msg: '等待' }));
   let okCount = 0, failCount = 0;
-  for (let i = 0; i < ips.length; i++) {
-    const item = batchProgress.value[i];
-    item.state = 'connecting'; item.msg = '连接中…';
-    progressText.value = `进度 ${i + 1} / ${ips.length}（成功 ${okCount} · 失败 ${failCount}）`;
-    try {
-      const r = await api.post('/api/devices/add/', {
-        ip: item.ip,
-        username: batchAdd.username.trim(),
-        password: batchAdd.password,
-        port: scanForm.port,
-        device_category: batchAdd.device_category,
-        device_type: batchAdd.device_type,
-      });
-      item.state = 'done'; item.msg = r.device?.name || '添加成功';
-      okCount++;
-    } catch (e) {
-      item.state = 'failed'; item.msg = e.message || '失败';
-      failCount++;
+  const conc = Math.min(3, ips.length);
+  let cursor = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = cursor++;
+      if (i >= ips.length) return;
+      const item = batchProgress.value[i];
+      item.state = 'connecting'; item.msg = '连接中…';
+      const done = batchProgress.value.filter((p) => p.state === 'done' || p.state === 'failed').length;
+      progressText.value = `进度 ${Math.min(i + 1, ips.length)} / ${ips.length}（已处理 ${done} · 成功 ${okCount} · 失败 ${failCount}）`;
+      try {
+        const r = await api.post('/api/devices/add/', {
+          ip: item.ip,
+          username: batchAdd.username.trim(),
+          password: batchAdd.password,
+          port: scanForm.port,
+          device_category: batchAdd.device_category,
+          device_type: batchAdd.device_type,
+        });
+        item.state = 'done'; item.msg = r.device?.name || '添加成功';
+        okCount++;
+      } catch (e) {
+        item.state = 'failed'; item.msg = e.message || '失败';
+        failCount++;
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: conc }, worker));
   progressText.value = `完成：成功 ${okCount} / ${ips.length}，失败 ${failCount}`;
   batchAdding.value = false;
   load(1);
@@ -404,12 +414,21 @@ function downloadTemplate() {
   downloadCsv('device_template.csv', CSV_HEADER + '\n192.168.1.1,admin,admin,22,auto,huawei\n');
 }
 async function exportCsv() {
-  const res = await api.get('/api/devices/', {
-    page: 1, size: 100000, all: 1,
-    q: keyword.value.trim() || undefined,
-    status: statusFilter.value || undefined,
-  });
-  const all = res.devices || [];
+  // 后端分页上限 1000，分页循环拉全，避免超过 1000 台时被静默截断
+  const all = [];
+  const pageSize = 1000;
+  for (let p = 1; p <= 1000; p++) {
+    const res = await api.get('/api/devices/', {
+      page: p, size: pageSize, all: 1,
+      q: keyword.value.trim() || undefined,
+      status: statusFilter.value || undefined,
+      sort: sortField.value,
+      order: sortOrder.value,
+    });
+    const batch = res.devices || [];
+    all.push(...batch);
+    if (batch.length < pageSize || all.length >= (res.total || 0)) break;
+  }
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [CSV_HEADER];
   all.forEach((d) => {
@@ -469,6 +488,7 @@ async function runImport() {
   } finally { importing.value = false; }
 }
 
+useRefresh(() => load());
 onMounted(() => { load(1); initStatusSse(); });
 onBeforeUnmount(() => { sse?.close(); sse = null; });
 </script>

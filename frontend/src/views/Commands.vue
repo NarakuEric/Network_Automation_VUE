@@ -140,8 +140,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElMessageBox } from 'element-plus';
 import { api, okMessage } from '@/api';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 
 const vendors = { cisco: 'Cisco', huawei: 'Huawei', h3c: 'H3C', juniper: 'Juniper', linux: 'Linux' };
 const tab = ref('commands');
@@ -191,7 +192,7 @@ async function saveCmd() {
   okMessage('已保存'); cmdVisible.value = false; load();
 }
 async function delCmd(ids) {
-  await ElMessageBox.confirm(`确认删除 ${ids.length} 条命令模板？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${ids.length} 条命令模板？`))) return;
   await api.post('/api/commands/delete/', { ids }); okMessage('已删除'); load();
 }
 
@@ -205,7 +206,7 @@ async function saveOid() {
   okMessage('已保存'); oidVisible.value = false; load();
 }
 async function delOids(ids) {
-  await ElMessageBox.confirm(`确认删除 ${ids.length} 条 OID 模板？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除 ${ids.length} 条 OID 模板？`))) return;
   await api.post('/api/oids/delete/', { ids }); okMessage('已删除'); load();
 }
 
@@ -220,10 +221,11 @@ async function saveEvent() {
   okMessage('已保存'); eventVisible.value = false; load();
 }
 async function delEvent(row) {
-  await ElMessageBox.confirm(`确认删除事件「${row.name}」？`, '提示', { type: 'warning' });
+  if (!(await confirmBox(`确认删除事件「${row.name}」？`))) return;
   await api.post('/api/events/delete/', { ids: [row.id] }); okMessage('已删除'); load();
 }
 
 // OID 已在 onMounted 时随 load() 一次加载，切换标签不再重复请求三个接口
+useRefresh(load);
 onMounted(load);
 </script>

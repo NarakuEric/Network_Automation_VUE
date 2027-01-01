@@ -18,12 +18,36 @@ def test_curve25519_standard_name_registered():
     assert all(k in paramiko.Transport._mac_info for k in paramiko.Transport._preferred_macs)
 
 
-def test_legacy_kex_context_restores_global_state():
+def _kex_of_new_transport():
+    """在当前线程实例化一个 Transport 并读取它实际采用的 KEX 顺序。"""
+    import socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        t = paramiko.Transport(sock)
+        return tuple(t._preferred_kex)
+    finally:
+        sock.close()
+
+
+def test_legacy_kex_context_is_per_thread_instance():
+    """B1 回归：兼容旧设备的 KEX 顺序只作用于当前线程新建的连接，不修改全局类属性。"""
+    import threading
+
     before = paramiko.Transport._preferred_kex
     with _legacy_ssh_algorithms():
-        assert paramiko.Transport._preferred_kex[0] == 'diffie-hellman-group14-sha1'
-        assert paramiko.Transport._preferred_kex != before
+        assert paramiko.Transport._preferred_kex == before
+        assert _kex_of_new_transport()[0] == 'diffie-hellman-group14-sha1'
+        other = {}
+
+        def worker():
+            other['kex'] = _kex_of_new_transport()
+
+        th = threading.Thread(target=worker)
+        th.start()
+        th.join()
+        assert other['kex'] == before  # 并发线程不受影响
     assert paramiko.Transport._preferred_kex == before
+    assert _kex_of_new_transport() == before
 
 
 def test_kex_error_classification():

@@ -4,6 +4,7 @@ import logging
 logger = logging.getLogger(__name__)
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
+from .common import offload, _safe_text
 from ..utils import (
     snmp_query,
     icmp_ping,
@@ -13,14 +14,15 @@ from ..utils import (
     telnet_probe,
 )
 @require_http_methods(['POST'])
+@offload
 def api_snmp_get(request):
     try:
         body = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    ip = (body.get('ip') or '').strip()
-    oid = (body.get('oid') or '').strip()
+    ip = _safe_text(body.get('ip'))
+    oid = _safe_text(body.get('oid'))
     version = (body.get('version') or '2c').strip()
     operation = (body.get('operation') or 'get').strip().lower()
 
@@ -45,7 +47,7 @@ def api_snmp_get(request):
     kwargs = {'version': version, 'operation': operation}
 
     if version == '3':
-        kwargs['v3_user'] = (body.get('v3_user') or '').strip()
+        kwargs['v3_user'] = _safe_text(body.get('v3_user'))
         kwargs['v3_level'] = (body.get('v3_level') or 'noAuthNoPriv').strip()
         kwargs['v3_auth_proto'] = (body.get('v3_auth_proto') or 'MD5').strip()
         kwargs['v3_auth_pass'] = body.get('v3_auth_pass') or ''
@@ -61,7 +63,7 @@ def api_snmp_get(request):
         if lvl == 'authPriv' and not kwargs['v3_priv_pass']:
             return JsonResponse({'ok': False, 'error': 'v3 加密密码必填'}, status=400)
     else:
-        community = (body.get('community') or '').strip()
+        community = _safe_text(body.get('community'))
         if not community:
             return JsonResponse({'ok': False, 'error': '团体名必填'}, status=400)
         kwargs['community'] = community
@@ -75,6 +77,7 @@ def api_snmp_get(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_icmp_ping(request):
     """POST /api/icmp/ping/ —— ICMP ping 测试。"""
     from .common import _safe_int
@@ -83,7 +86,7 @@ def api_icmp_ping(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    host = (body.get('host') or '').strip()
+    host = _safe_text(body.get('host'))
     count = body.get('count', 4)
     timeout_ms = body.get('timeout', 1000)
     size = body.get('size', 56)
@@ -105,6 +108,7 @@ def api_icmp_ping(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_tcp_probe(request):
     """POST /api/net/tcp/ —— TCP 端口探测。"""
     try:
@@ -112,7 +116,7 @@ def api_tcp_probe(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    host = (body.get('host') or '').strip()
+    host = _safe_text(body.get('host'))
     if not host:
         return JsonResponse({'ok': False, 'error': '请输入目标地址'}, status=400)
 
@@ -130,6 +134,7 @@ def api_tcp_probe(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_traceroute(request):
     """POST /api/net/traceroute/ —— 路由追踪。"""
     try:
@@ -137,7 +142,7 @@ def api_traceroute(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    host = (body.get('host') or '').strip()
+    host = _safe_text(body.get('host'))
     if not host:
         return JsonResponse({'ok': False, 'error': '请输入目标地址'}, status=400)
 
@@ -152,6 +157,7 @@ def api_traceroute(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_ssh_probe(request):
     """POST /api/net/ssh/ —— SSH 服务测试。"""
     try:
@@ -159,7 +165,7 @@ def api_ssh_probe(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    host = (body.get('host') or '').strip()
+    host = _safe_text(body.get('host'))
     if not host:
         return JsonResponse({'ok': False, 'error': '请输入目标地址'}, status=400)
 
@@ -173,6 +179,7 @@ def api_ssh_probe(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_telnet_probe(request):
     """POST /api/net/telnet/ —— Telnet 服务测试。"""
     try:
@@ -180,7 +187,7 @@ def api_telnet_probe(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    host = (body.get('host') or '').strip()
+    host = _safe_text(body.get('host'))
     if not host:
         return JsonResponse({'ok': False, 'error': '请输入目标地址'}, status=400)
 

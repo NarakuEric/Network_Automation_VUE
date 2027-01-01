@@ -6,6 +6,7 @@ from django.views.decorators.http import require_http_methods
 from ..models import (
     Device,
 )
+from .common import offload, _safe_text
 from ..utils import (
     open_config_session,
     exec_config_command,
@@ -15,6 +16,7 @@ from ..utils import (
     is_dangerous_command,
 )
 @require_http_methods(['POST'])
+@offload
 def api_config_connect(request):
     """
     POST /api/config/connect/
@@ -59,6 +61,7 @@ def api_config_connect(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_config_exec(request):
     """
     POST /api/config/exec/
@@ -72,7 +75,7 @@ def api_config_exec(request):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     session_id = body.get('session_id')
-    command = (body.get('command') or '').strip()
+    command = _safe_text(body.get('command'))
     confirm = bool(body.get('confirm'))
 
     if not session_id or not command:
@@ -115,6 +118,7 @@ def api_config_exec(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_config_save(request):
     """
     POST /api/config/save/

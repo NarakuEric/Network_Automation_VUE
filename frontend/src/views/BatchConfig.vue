@@ -35,9 +35,10 @@
           <el-checkbox v-model="stopOnError">遇到失败立即中断（默认跳过失败继续）</el-checkbox>
         </div>
         <div class="bc-actions">
-          <el-button type="primary" :loading="running" :disabled="!selectedIds.length" @click="start">
+          <el-button type="primary" :loading="running" :disabled="!selectedIds.length || running" @click="start">
             下发配置
           </el-button>
+          <el-button v-if="running" type="danger" plain @click="cancelRun">停止下发</el-button>
           <el-button :disabled="running" @click="reset">重置</el-button>
         </div>
       </div>
@@ -55,8 +56,10 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { api } from '@/api';
+import { confirmBox } from '@/utils/confirm';
+import { useRefresh } from '@/utils/refresh';
 
 const devices = ref([]);
 const selectedIds = ref([]);
@@ -69,6 +72,7 @@ const running = ref(false);
 const statusText = ref('等待执行');
 const statusType = ref('info');
 const output = ref('');
+const cancelRequested = ref(false);
 
 const filteredDevices = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
@@ -95,20 +99,33 @@ function reset() {
   statusType.value = 'info';
 }
 
+function cancelRun() {
+  if (!running.value) return;
+  cancelRequested.value = true;
+  println(`[${now()}] 收到停止指令，将在当前命令完成后中止…`);
+  statusText.value = '正在停止…';
+}
+
+async function loadDevices() {
+  const res = await api.get('/api/devices/', { page: 1, size: 1000, all: 1 });
+  devices.value = res.devices || [];
+}
+
 async function start() {
   const cmds = commandsText.value.split('\n')
     .map((s) => s.trim())
     .filter((s) => s && !s.startsWith('#') && !s.startsWith('!'));
   if (!selectedIds.value.length) return ElMessage.warning('请选择至少一台设备');
   if (!cmds.length) return ElMessage.warning('请至少输入一条有效命令');
-  const ok = await ElMessageBox.confirm(
+  const ok = await confirmBox(
     `即将向 ${selectedIds.value.length} 台设备下发 ${cmds.length} 条配置命令${saveAfter.value ? '并保存配置' : ''}，请确认。`,
     '确认批量下发',
     { confirmButtonText: '开始下发', cancelButtonText: '取消', type: 'warning' },
-  ).catch(() => false);
+  );
   if (!ok) return;
 
   running.value = true;
+  cancelRequested.value = false;
   output.value = '';
   statusText.value = '执行中';
   statusType.value = 'warning';
@@ -117,6 +134,7 @@ async function start() {
   let failedDevices = 0;
   try {
     for (const id of selectedIds.value) {
+      if (cancelRequested.value) break;
       const dev = byId[id];
       const label = `${dev?.name || `#${id}`} (${dev?.ip || ''})`;
       println(`\n[${now()}] ${label}`);
@@ -127,6 +145,7 @@ async function start() {
         sessionId = conn.session_id;
         println('  ✔ 会话已建立');
         for (const command of cmds) {
+          if (cancelRequested.value) { devFailed = true; break; }
           try {
             const r = await api.post('/api/config/exec/', { session_id: sessionId, command });
             if (r.error) {
@@ -161,16 +180,20 @@ async function start() {
       if (devFailed) failedDevices++;
       if (devFailed && stopOnError.value) { println('已启用「遇到失败立即中断」，停止后续设备。'); break; }
     }
-    println(`\n[${now()}] 批量下发结束：失败 ${failedDevices} 台`);
-    statusText.value = failedDevices ? `完成（失败 ${failedDevices} 台）` : '全部完成';
-    statusType.value = failedDevices ? 'warning' : 'success';
+    if (cancelRequested.value) {
+      println(`\n[${now()}] 已手动停止批量下发：失败 ${failedDevices} 台`);
+      statusText.value = '已手动停止';
+      statusType.value = 'info';
+    } else {
+      println(`\n[${now()}] 批量下发结束：失败 ${failedDevices} 台`);
+      statusText.value = failedDevices ? `完成（失败 ${failedDevices} 台）` : '全部完成';
+      statusType.value = failedDevices ? 'warning' : 'success';
+    }
   } finally { running.value = false; }
 }
 
-onMounted(async () => {
-  const res = await api.get('/api/devices/', { page: 1, size: 1000, all: 1 });
-  devices.value = res.devices || [];
-});
+useRefresh(loadDevices);
+onMounted(loadDevices);
 </script>
 
 <style scoped lang="scss">

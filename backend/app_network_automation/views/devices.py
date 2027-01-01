@@ -14,6 +14,7 @@ from django.http import StreamingHttpResponse
 from ..models import (
     Device, DevicePort, BackupRecord, IPRecord, _fmt_dt,
 )
+from .common import offload, _safe_text
 from ..utils import (
     collect_device_info,
     classify_connect_error,
@@ -87,6 +88,7 @@ def _sanitize_device_name(name):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_device_add(request):
     from .common import detect_device_source, device_to_dict
     try:
@@ -94,13 +96,13 @@ def api_device_add(request):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    ip = (body.get('ip') or '').strip()
-    category = (body.get('device_category') or '').strip()
-    username = (body.get('username') or '').strip()
+    ip = _safe_text(body.get('ip'))
+    category = _safe_text(body.get('device_category'))
+    username = _safe_text(body.get('username'))
     password = body.get('password') or ''
     port_raw = body.get('port')
     port_str = str(port_raw).strip() if port_raw not in (None, '') else '22'
-    device_type = (body.get('device_type') or '').strip()
+    device_type = _safe_text(body.get('device_type'))
 
     if not all([ip, username, password, port_str]):
         return JsonResponse({'ok': False, 'error': 'IP、用户名、密码、端口均为必填'}, status=400)
@@ -221,11 +223,11 @@ def api_device_update(request, device_id):
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    category = (body.get('device_category') or '').strip()
-    username = (body.get('username') or '').strip()
+    category = _safe_text(body.get('device_category'))
+    username = _safe_text(body.get('username'))
     password = body.get('password') or ''
     port_str = str(body.get('port') or '22').strip()
-    new_ip = (body.get('ip') or '').strip()
+    new_ip = _safe_text(body.get('ip'))
 
     if not all([category, username, port_str]):
         return JsonResponse({'ok': False, 'error': '必填字段不能为空'}, status=400)
@@ -278,6 +280,9 @@ def api_device_update(request, device_id):
     except IntegrityError:
         return JsonResponse({'ok': False, 'error': f'IP {new_ip} 已被其他设备占用'}, status=400)
 
+    if password:
+        from .common import _credential_error_clear
+        _credential_error_clear(device.id)
     if ip_changed:
         _close_device_sessions(device.id)
         invalidate_topology_cache()
@@ -303,10 +308,12 @@ def api_device_delete(request):
 
     devices = list(Device.objects.filter(id__in=ids))
     device_ids = [d.id for d in devices]
-    for b in BackupRecord.objects.filter(device_id__in=device_ids):
-        _delete_backup_file(b)
+    backup_records = list(BackupRecord.objects.filter(device_id__in=device_ids))
+    # 先删除数据库记录，成功后再清理磁盘文件，避免记录删除失败时备份文件已丢失
     with transaction.atomic():
         deleted, _ = Device.objects.filter(id__in=device_ids).delete()
+    for b in backup_records:
+        _delete_backup_file(b)
     for did in device_ids:
         _close_device_sessions(did)
     invalidate_topology_cache()
@@ -318,6 +325,7 @@ def api_device_delete(request):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_device_collect(request, device_id):
     from .common import device_to_dict
     try:
@@ -380,13 +388,14 @@ def api_device_collect(request, device_id):
 
 
 @require_http_methods(['POST'])
+@offload
 def api_device_scan(request):
     try:
         body = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
-    targets = (body.get('targets') or '').strip()
+    targets = _safe_text(body.get('targets'))
 
     try:
         port = int(body.get('port') or 22)

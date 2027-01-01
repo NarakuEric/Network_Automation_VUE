@@ -16,6 +16,7 @@ from ..utils import (
     resolve_lldp_remote_port,
 )
 from .common import _PORT_EXTRA_KEYS, _COLLECT_LOCKS, _COLLECT_LOCKS_GUARD
+from .common import offload, _safe_text
 
 def _clean_speed(s):
     """过滤 '—' / '-' / '未知' 这类占位符，返回真正的速率字符串或空字符串。"""
@@ -91,7 +92,7 @@ def api_port_add(request):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     device_id = body.get('device_id')
-    name = (body.get('name') or '').strip()
+    name = _safe_text(body.get('name'))
     if not device_id or not name:
         return JsonResponse({'ok': False, 'error': '设备和端口名必填'}, status=400)
 
@@ -113,7 +114,7 @@ def api_port_add(request):
         except Device.DoesNotExist:
             pass
     elif body.get('peer_device_name'):
-        peer_name_text = body['peer_device_name'].strip()
+        peer_name_text = _safe_text(body['peer_device_name'])
         peer_device = Device.objects.filter(name__iexact=peer_name_text).first()
 
     valid_status = {c[0] for c in DevicePort.STATUS_CHOICES}
@@ -125,13 +126,13 @@ def api_port_add(request):
         port = DevicePort.objects.create(
             device=device,
             name=name,
-            port_type=(body.get('port_type') or '').strip(),
-            speed=(body.get('speed') or '').strip(),
+            port_type=_safe_text(body.get('port_type')),
+            speed=_safe_text(body.get('speed')),
             status=status,
-            description=(body.get('description') or '').strip(),
+            description=_safe_text(body.get('description')),
             peer_device=peer_device,
             peer_device_text=peer_name_text,
-            peer_port=(body.get('peer_port') or '').strip(),
+            peer_port=_safe_text(body.get('peer_port')),
             is_auto=False,
             extra=_clean_extra(body.get('extra')),
         )
@@ -156,16 +157,16 @@ def api_port_update(request, port_id):
         return JsonResponse({'ok': False, 'error': '请求格式错误'}, status=400)
 
     if 'name' in body and body['name']:
-        port.name = body['name'].strip()
-    if 'port_type' in body:   port.port_type = (body['port_type'] or '').strip()
-    if 'speed' in body:       port.speed = (body['speed'] or '').strip()
+        port.name = _safe_text(body['name'])
+    if 'port_type' in body:   port.port_type = _safe_text(body['port_type'])
+    if 'speed' in body:       port.speed = _safe_text(body['speed'])
     if 'status' in body:
         status = str(body['status'] or 'unknown').strip()
         if status not in {c[0] for c in DevicePort.STATUS_CHOICES}:
             return JsonResponse({'ok': False, 'error': '端口状态无效'}, status=400)
         port.status = status
-    if 'description' in body: port.description = (body['description'] or '').strip()
-    if 'peer_port' in body:   port.peer_port = (body['peer_port'] or '').strip()
+    if 'description' in body: port.description = _safe_text(body['description'])
+    if 'peer_port' in body:   port.peer_port = _safe_text(body['peer_port'])
     if 'extra' in body:       port.extra = _clean_extra(body['extra'])
 
     if 'peer_device_id' in body:
@@ -180,7 +181,7 @@ def api_port_update(request, port_id):
             port.peer_device = None
             port.peer_device_text = ''
     elif 'peer_device_name' in body:
-        name = (body['peer_device_name'] or '').strip()
+        name = _safe_text(body['peer_device_name'])
         port.peer_device_text = name
         if name:
             port.peer_device = Device.objects.filter(name__iexact=name).first()
@@ -229,12 +230,17 @@ def _match_peer_device(peer_name):
 
 def _get_collect_lock(device_id):
     with _COLLECT_LOCKS_GUARD:
+        # 字典超过阈值时清理未被持有的空闲锁，避免长期运行缓慢累积
+        if len(_COLLECT_LOCKS) > 256:
+            for key in [k for k, lock in _COLLECT_LOCKS.items() if not lock.locked()]:
+                _COLLECT_LOCKS.pop(key, None)
         if device_id not in _COLLECT_LOCKS:
             _COLLECT_LOCKS[device_id] = threading.Lock()
         return _COLLECT_LOCKS[device_id]
 
 
 @require_http_methods(['POST'])
+@offload
 def api_port_collect(request, device_id):
     """
     POST /api/ports/collect/<id>/
