@@ -1,17 +1,17 @@
 {
-  "version": "1.3.42",
-  "buildId": "1.3.42+20261231-0932",
-  "builtAt": "2026-12-31 09:32:10 +08:00",
-  "notes": "**重构**\n- 前端整体迁移到 Vue 3 + TypeScript：21 个 `.vue` 组件全部改为 `<script setup lang=\"ts\">`，`main`/`api`/`store`/`router` 迁移为 `.ts` 并补齐全局业务类型与桌面桥接类型；`vue-tsc --noEmit` 接入 `npm run build:web` 作为构建守卫。\n- 样式整体切换为 SCSS（`main.scss` / `topology.scss` + `_variables.scss` 编译期变量与 mixin），运行时明暗主题仍由 CSS 自定义属性驱动，视觉效果保持一致。\n- 拓扑模块由 1684 行原生 JS 重构为 Vue 3 + TS 组件：`topology-engine.ts` 只负责 SVG 画布、分层布局、标签避让、聚合平行偏移与数据轮询；设备详情卡、侧栏面板、右键菜单拆为独立 Element Plus 组件，彻底移除 `innerHTML` 拼接原生控件的守卫例外。\n\n**新增**\n- 拓扑设备详情卡补齐数据：链路数与聚合组/成员数、接口入/出利用率、端口与 LLDP 采集时间、最近配置备份时间与份数；「端口概览」与「LLDP 邻居」合并为「接口与邻接」分区，默认优先展示 Up / 有邻接 / 聚合成员口并标明显示条数。\n- 后端 `/api/d",
+  "version": "2.0.0",
+  "buildId": "2.0.0+20270102-0504",
+  "builtAt": "2027-01-02 05:04:30 +08:00",
+  "notes": "**安全与稳定性**\n- 消除并发 SSH 全局 KEX 算法偏好竞态；拓扑读取改为旧缓存即时返回 + 后台异步重建；慢网络请求移至工作线程，不再拖垮整个服务。\n- API token 改由主进程 IPC 传递给渲染进程，不再出现在命令行；补齐 CSP、日志 token 脱敏，SNMPv3 凭据改 0600 临时配置文件。\n- 修复 IP 扫描误挂网段、密码密文损坏无限重试、日志清空文件空洞、删除失败先丢备份等问题；后台线程改用日志轮转体系。\n\n**体验与界面**\n- 全局终端最小化不再断开 SSH 会话；设备导出分页拉全、扫描导出 CSV 列修正、批量下发支持停止、顶栏刷新保留筛选与分页。\n- 更换白底极简「终端提示符」应用图标，统一窗口、任务栏与安装包视觉。",
   "githubRepo": "NarakuEric/Network_Automation_VUE",
   "files": {
     "setup": {
-      "fileName": "Network Automation Setup 1.3.42.exe",
-      "size": 138174558,
-      "sha256": "5dc7b170d14397cb30320ecfb869e15fa6c2fe80ec8bf87eb793dfb2308354ee",
-      "sha512": "1a07b4ea3b3952aa83faafca0319b6a0d988e342733ef04523a5076bee8a9f5650e63734a6fef96e2e20a0d7e847a094f3bbebba522b26cb8ee25c76997e51ab"
+      "fileName": "Network Automation Setup 2.0.0.exe",
+      "size": 138335565,
+      "sha256": "1b6dc886454682f1930c79b04d12c1561ef18c64f6ba81ed2ccfc4d5e5677292",
+      "sha512": "8c66967b07ba3b8fbba2a9555149090a7caade07159beabbbc6c7da3d976c14d9e2958485863acc498176ff7e66f899a7fad132d067e8708ab1e8217963c5a47"
     }
   },
   "keyId": "caigou-2026-12",
-  "signature": "NVR3qyOF5dBJNlkcdCYqAUa6pWxneOGPQHNB+YUgK0yrsKvaCxl27+EF8PCiYVY3oG3Kjg9DHbHDQgVIkBnEAw=="
+  "signature": "D79UUIw1ra+CdhaKVPmQureK8ePNGaQ8Jt+ai7OObXL/m8H7ggzD7hPzaoIxS+6ynd5zn7eDLljme7HrzjsmAA=="
 }
